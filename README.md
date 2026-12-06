@@ -7,7 +7,7 @@
 
 用 Python + pygame 写的几个小游戏，在 Windows 上装好 Python 就能直接跑，也可以打包成 exe 双击玩。
 
-**当前版本 v1.2.0** — 版本号写在 `version.py` 里，各游戏的窗口标题都会显示。
+**当前版本 v1.2.1** — 版本号写在 `version.py` 里，各游戏的窗口标题都会显示。
 
 | 项目 | 主文件 | 说明 |
 |---|---|---|
@@ -86,7 +86,7 @@ Python/
 ├── tools/build_font.py   重新生成字体子集的脚本
 ├── tools/build_icon.py   重新生成 exe 图标（xiangqi.ico）的脚本
 ├── test_xiangqi_rules.py 象棋规则引擎测试（72 项）
-├── test_xiangqi_ui.py    象棋界面交互测试（91 项）
+├── test_xiangqi_ui.py    象棋界面交互测试（117 项）
 ├── test_uifont.py        中文字体测试（模拟缺字体电脑）
 ├── test_ball.py          弹球物理与速度箭头测试
 ├── snake.py / ball.py / Arrow.py / 1.py    其它小游戏

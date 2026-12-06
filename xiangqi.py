@@ -75,6 +75,8 @@ C_REC_SCROLL = (186, 176, 156)
 C_SAVE_ITEM = (252, 250, 244)
 C_SAVE_HOVER = (223, 235, 248)
 C_SAVE_HOVER_LINE = (58, 98, 136)
+C_SAVE_NEW = (235, 244, 228)
+C_SCROLL_TRACK = (228, 221, 206)
 
 # 棋盘上的“炮位/兵位”标记点（列, 行）
 MARKERS = [(1, 2), (7, 2), (1, 7), (7, 7),
@@ -243,23 +245,37 @@ class Layout:
         self.pause_w2 = (inner_w - gap) // 2
 
         # ---- 读取存档的页面 ----
-        sw = int(min(680, w - 2 * 40))
-        sh = int(min(520, h - 2 * 40))
+        sw = int(min(760, w - 2 * 40))
+        sh = int(min(660, h - 2 * 40))
         self.save_box = pygame.Rect((w - sw) // 2, (h - sh) // 2, sw, sh)
-        self.save_title_y = self.save_box.y + pad_x + 26
-        self.save_row_h = 46 if big else 40
+        self.save_title_y = self.save_box.y + pad_x + 22
+        self.save_sub_y = self.save_title_y + 32
+        self.save_row_h = 48 if big else 42
         self.save_back_h = 52 if big else 46
-        self.save_back_w = 168
-        self.save_back_btn = pygame.Rect(
-            self.save_box.centerx - self.save_back_w // 2,
-            self.save_box.bottom - pad_x - self.save_back_h,
-            self.save_back_w, self.save_back_h)
-        list_top = self.save_box.y + pad_x + 56
-        list_bottom = self.save_back_btn.y - gap
+        self.save_back_w = 176
+        self.save_top_w = 176
+        self.save_btn_gap = 20
+        # 底部并排放两个按钮：左边「回到最新」，右边「返回」
+        btn_x = self.save_box.centerx - (self.save_top_w + self.save_btn_gap
+                                         + self.save_back_w) // 2
+        btn_y = self.save_box.bottom - pad_x - self.save_back_h
+        self.save_top_btn = pygame.Rect(btn_x, btn_y, self.save_top_w,
+                                        self.save_back_h)
+        self.save_back_btn = pygame.Rect(btn_x + self.save_top_w + self.save_btn_gap,
+                                         btn_y, self.save_back_w, self.save_back_h)
+        list_top = self.save_sub_y + 24
+        list_bottom = btn_y - gap
+        track_w = 12
+        # 列表高度取整行数，滚动时每一行都是整整齐齐的，不会被切成半截
+        body_h = max(60, (list_bottom - list_top) // self.save_row_h
+                     * self.save_row_h)
         self.save_body = pygame.Rect(self.save_box.x + pad_x, list_top,
-                                     sw - pad_x * 2,
-                                     max(60, list_bottom - list_top))
+                                     sw - pad_x * 2 - track_w - 14,
+                                     body_h)
+        self.save_track = pygame.Rect(self.save_body.right + 12, self.save_body.y,
+                                      track_w, self.save_body.height)
         self.f_save_title = max(24, int(h * 0.035))
+        self.f_save_sub = max(16, int(h * 0.020))
 
     def board_x(self, col):
         return self.board_x0 + col * self.cell
@@ -397,6 +413,8 @@ class XiangqiApp:
         self.save_items = []
         self.save_page = False      # 是否正在「读取棋局」页面
         self.save_scroll = 0
+        self.save_drag = False      # 是否正在拖动滚动条
+        self.save_drag_off = 0      # 拖动时手指抓在滑块的哪一段
         self.save_dir = save_folder()
         self.refresh_save_list()
 
@@ -620,7 +638,23 @@ class XiangqiApp:
                     self.save_page = False
                 else:
                     self.paused = not self.paused
-            elif self.paused:
+                return
+            if self.save_page:
+                # 读取页面：上下键翻存档列表，Home 回到最新
+                if ev.key == pygame.K_UP:
+                    self.scroll_saves(-1)
+                elif ev.key == pygame.K_DOWN:
+                    self.scroll_saves(1)
+                elif ev.key == pygame.K_PAGEUP:
+                    self.scroll_saves(-3)
+                elif ev.key == pygame.K_PAGEDOWN:
+                    self.scroll_saves(3)
+                elif ev.key == pygame.K_HOME:
+                    self.save_scroll = 0
+                elif ev.key == pygame.K_s:
+                    self.save_game()
+                return
+            if self.paused:
                 return
             elif ev.key == pygame.K_r:
                 self.new_game()
@@ -642,12 +676,19 @@ class XiangqiApp:
             return
         if ev.type == pygame.MOUSEWHEEL:
             if self.save_page:
-                if self.layout.save_body.collidepoint(pygame.mouse.get_pos()):
-                    self.scroll_saves(-ev.y)
+                # 整个页面都能滚，不用把鼠标停在列表上
+                self.scroll_saves(-ev.y)
                 return
             if self.layout.rec.collidepoint(pygame.mouse.get_pos()):
                 self.scroll_record(-ev.y)
             return
+        if ev.type == pygame.MOUSEMOTION:
+            if self.save_page and self.save_drag:
+                self.scroll_saves_to(ev.pos[1])
+                return
+        if ev.type == pygame.MOUSEBUTTONUP:
+            if ev.button == 1:
+                self.save_drag = False
         if ev.type == pygame.MOUSEBUTTONDOWN:
             if ev.button == 1:
                 self.on_left_click(ev.pos)
@@ -662,7 +703,24 @@ class XiangqiApp:
             if self.layout.save_back_btn.collidepoint(pos):
                 self.save_page = False
                 return
+            if self.layout.save_top_btn.collidepoint(pos):
+                self.save_scroll = 0
+                return
+            # 滚动条：按住就能拖着上下翻
+            thumb = self.save_thumb_rect()
+            if thumb is not None and self.layout.save_track.collidepoint(pos):
+                self.save_drag = True
+                if thumb.collidepoint(pos):
+                    self.save_drag_off = pos[1] - thumb.y
+                else:
+                    self.save_drag_off = thumb.height // 2
+                self.scroll_saves_to(pos[1] - self.save_drag_off)
+                return
+            body = self.layout.save_body
             for i, rect in enumerate(self.save_row_rects()):
+                # 已经被滚出可见区域的行不算，点不到也点不中
+                if rect.bottom <= body.y or rect.y >= body.bottom:
+                    continue
                 if rect.collidepoint(pos) and i < len(self.save_items):
                     self.load_game(self.save_items[i]['path'])
                     self.save_page = False
@@ -833,6 +891,9 @@ class XiangqiApp:
                               'info': '共 %d 手 · %s' % (moves,
                                                 '人机' if mode == 'ai' else '双人')})
         items.sort(key=lambda it: it['label'], reverse=True)
+        # 最新保存的那个排第一，单独标出来
+        for i, it in enumerate(items):
+            it['newest'] = (i == 0)
         self.save_items = items
 
     def save_row_rects(self):
@@ -847,12 +908,50 @@ class XiangqiApp:
         return rects
 
     def scroll_saves(self, rows):
+        """存档列表上下翻，rows 为翻动的行数（正数往下）。"""
         L = self.layout
         body = L.save_body
         total = len(self.save_items) * L.save_row_h
         max_scroll = max(0, total - body.height)
         self.save_scroll = max(0, min(max_scroll,
                                        self.save_scroll + rows * L.save_row_h))
+
+    def save_max_scroll(self):
+        """存档列表最多能往下翻多少像素。"""
+        L = self.layout
+        total = len(self.save_items) * L.save_row_h
+        return max(0, total - L.save_body.height)
+
+    def save_thumb_rect(self):
+        """滚动条上的滑块位置（列表太短时返回 None）。"""
+        L = self.layout
+        track = L.save_track
+        total = len(self.save_items) * L.save_row_h
+        if total <= L.save_body.height:
+            return None
+        h = max(36, int(track.height * track.height / float(total)))
+        mx = self.save_max_scroll()
+        k = min(1.0, self.save_scroll / float(mx)) if mx > 0 else 0.0
+        y = track.y + int((track.height - h) * k)
+        return pygame.Rect(track.x, y, track.width, h)
+
+    def scroll_saves_to(self, y):
+        """把滑块拖到 y 这个位置，列表跟着滚到对应的地方。"""
+        L = self.layout
+        track = L.save_track
+        thumb = self.save_thumb_rect()
+        if thumb is None:
+            return
+        mx = self.save_max_scroll()
+        if mx <= 0:
+            self.save_scroll = 0
+            return
+        free = max(1, track.height - thumb.height)
+        top = min(max(0, y - self.save_drag_off), free)
+        val = top * mx / float(free)
+        # 对齐到整行，拖动时每一行都不会被切一半
+        val = round(val / L.save_row_h) * L.save_row_h
+        self.save_scroll = int(min(max(0, val), mx))
 
     def save_game(self):
         folder = self.save_dir
@@ -883,6 +982,7 @@ class XiangqiApp:
             return False
         self.status = '已保存：%s' % os.path.basename(path)
         self.refresh_save_list()
+        self.save_scroll = 0        # 刚存的这局排第一，回到最上面
         return True
 
     def load_game(self, path):
@@ -1356,7 +1456,22 @@ class XiangqiApp:
         img = f.render('读 取 棋 局', True, C_TEXT_DARK)
         self.screen.blit(img, img.get_rect(center=(box.centerx, L.save_title_y)))
 
+        # 副标题：说清楚有多少存档、最新的排在哪一头
+        if self.save_items:
+            sub = '共 %d 个存档 · 最新的在最上面' % len(self.save_items)
+        else:
+            sub = '还没有保存的棋局'
+        fs = self.fonts.get(L.f_save_sub)
+        simg = fs.render(sub, True, C_TEXT_DIM)
+        self.screen.blit(simg, simg.get_rect(center=(box.centerx, L.save_sub_y)))
+        line_y = L.save_sub_y + 15
+        pygame.draw.line(self.screen, C_CARD_LINE,
+                         (box.x + 24, line_y), (box.right - 24, line_y), 2)
+
         body = L.save_body
+        pygame.draw.rect(self.screen, C_REC_BG, body.inflate(8, 8), border_radius=12)
+        pygame.draw.rect(self.screen, C_REC_LINE, body.inflate(8, 8),
+                         border_radius=12, width=2)
         clip = self.screen.get_clip()
         self.screen.set_clip(body)
         if not self.save_items:
@@ -1374,17 +1489,33 @@ class XiangqiApp:
         self.screen.set_clip(clip)
 
         self.draw_save_scrollbar()
+        self.draw_save_top_button()
         self.draw_save_back_button()
 
     def draw_save_item(self, it, rect, hover):
         """存档列表里的一条，鼠标指上去时整条加个框。"""
         L = self.layout
+        newest = it.get('newest')
         if hover:
             pygame.draw.rect(self.screen, C_SAVE_HOVER, rect, border_radius=10)
             pygame.draw.rect(self.screen, C_SAVE_HOVER_LINE, rect,
                              border_radius=10, width=2)
+        elif newest:
+            pygame.draw.rect(self.screen, C_SAVE_NEW, rect, border_radius=10)
         else:
             pygame.draw.rect(self.screen, C_SAVE_ITEM, rect, border_radius=10)
+
+        right_x = rect.right - 14
+        if newest:
+            # 最新保存的那一条挂个「最新」的牌子，一眼能找到
+            fb = self.fonts.get(max(12, int(L.save_row_h * 0.26)), bold=True)
+            bimg = fb.render('最新', True, C_BUTTON_TEXT)
+            bw = bimg.get_width() + 18
+            bh = bimg.get_height() + 6
+            badge = pygame.Rect(right_x - bw, rect.centery - bh // 2, bw, bh)
+            pygame.draw.rect(self.screen, C_BTN, badge, border_radius=bh // 2)
+            self.screen.blit(bimg, bimg.get_rect(center=badge.center))
+            right_x = badge.x - 10
 
         f = self.fonts.get(max(16, int(L.save_row_h * 0.40)), bold=True)
         img = f.render(it['label'], True, C_TEXT_DARK)
@@ -1392,20 +1523,43 @@ class XiangqiApp:
 
         f2 = self.fonts.get(max(14, int(L.save_row_h * 0.32)))
         img2 = f2.render(it['info'], True, C_TEXT_DIM)
-        self.screen.blit(img2, (rect.right - 14 - img2.get_width(),
-                                 rect.centery - img2.get_height() // 2))
+        self.screen.blit(img2, (right_x - img2.get_width(),
+                                rect.centery - img2.get_height() // 2))
 
     def draw_save_scrollbar(self):
+        """右边的滚动条：轨道 + 可以拖的滑块，上下还有内容时画箭头提示。"""
         L = self.layout
-        body = L.save_body
-        total = len(self.save_items) * L.save_row_h
-        if total <= body.height:
+        track = L.save_track
+        pygame.draw.rect(self.screen, C_SCROLL_TRACK, track, border_radius=6)
+        thumb = self.save_thumb_rect()
+        if thumb is None:
             return
-        h = max(30, int(body.height * body.height / float(total)))
-        y = body.y + int((body.height - h) *
-                         min(1.0, self.save_scroll / float(total - body.height)))
-        bar = pygame.Rect(body.right - 6, y, 4, h)
-        pygame.draw.rect(self.screen, C_REC_SCROLL, bar, border_radius=2)
+        hover = thumb.collidepoint(pygame.mouse.get_pos()) or self.save_drag
+        pygame.draw.rect(self.screen, C_BTN_HOVER if hover else C_BTN,
+                         thumb, border_radius=6)
+        # 上头还有内容就画个向上的小箭头
+        if self.save_scroll > 0:
+            pygame.draw.polygon(self.screen, C_TEXT_DIM, [
+                (track.centerx, track.y + 10), (track.centerx - 6, track.y + 20),
+                (track.centerx + 6, track.y + 20)])
+        # 下头还有内容就画个向下的小箭头
+        if self.save_scroll < self.save_max_scroll():
+            pygame.draw.polygon(self.screen, C_TEXT_DIM, [
+                (track.centerx, track.bottom - 10),
+                (track.centerx - 6, track.bottom - 20),
+                (track.centerx + 6, track.bottom - 20)])
+
+    def draw_save_top_button(self):
+        """读取页面底部的「回到最新」按钮。"""
+        L = self.layout
+        rect = L.save_top_btn
+        hover = rect.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(self.screen, C_BTN2_HOVER if hover else C_BTN2,
+                         rect, border_radius=10)
+        pygame.draw.rect(self.screen, C_BTN_LINE, rect, border_radius=10, width=2)
+        f = self.fonts.get(L.f_btn2, bold=True)
+        img = f.render('回到最新', True, C_BUTTON_TEXT)
+        self.screen.blit(img, img.get_rect(center=rect.center))
 
     def draw_save_back_button(self):
         """读取页面底部的「返回」按钮。"""

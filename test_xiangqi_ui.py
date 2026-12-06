@@ -1,6 +1,7 @@
 # -*- coding: utf-8 -*-
 """象棋界面交互测试：无头模式驱动，输出截图到临时目录。"""
 
+import json
 import os
 import shutil
 import sys
@@ -330,6 +331,105 @@ check('点返回后关掉存档页面', app.save_page is False)
 check('点返回后还在暂停菜单', app.paused is True)
 app.paused = False
 
+# --- 存档页面：多存档时的滚动与定位 ---------------------------------------
+# 造 12 个存档，才能看出滚动条的效果
+for i in range(12):
+    with open(os.path.join(TEST_SAVE, 'xiangqi_2026-11-%02d_10-00-00.json'
+                           % (i + 1)), 'w', encoding='utf-8') as f:
+        json.dump({'version': 1, 'saved_at': '2026-11-%02d 10:00:00' % (i + 1),
+                   'mode': 'ai', 'difficulty': 2, 'human_color': 1,
+                   'moves': [], 'result': ''}, f, ensure_ascii=False)
+app.paused = True
+app.on_button('load')
+check('多存档都在列表里', len(app.save_items) >= 12, str(len(app.save_items)))
+check('最新的存档排在最前面',
+      app.save_items and app.save_items[0].get('newest') is True,
+      str(app.save_items[:1]))
+check('只有第一条标着最新',
+      sum(1 for it in app.save_items if it.get('newest')) == 1,
+      str([it['label'] for it in app.save_items]))
+check('存档一页放得下好几行',
+      app.layout.save_body.height // app.layout.save_row_h >= 5,
+      str(app.layout.save_body))
+check('列表高度是整行的倍数',
+      app.layout.save_body.height % app.layout.save_row_h == 0,
+      str(app.layout.save_body.height))
+
+# 鼠标停在标题上也能滚（不用非得指在列表里）
+pygame.mouse.set_pos((app.layout.save_box.centerx, app.layout.save_title_y))
+app.save_scroll = 0
+app.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, {'x': 0, 'y': -1}))
+check('鼠标不在列表上也能滚', app.save_scroll > 0, str(app.save_scroll))
+scrolled = app.save_scroll
+app.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, {'x': 0, 'y': 1}))
+check('往上滚也能回来', app.save_scroll < scrolled, str(app.save_scroll))
+app.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, {'x': 0, 'y': 1}))
+app.handle_event(pygame.event.Event(pygame.MOUSEWHEEL, {'x': 0, 'y': 1}))
+check('滚到顶就停住了', app.save_scroll == 0, str(app.save_scroll))
+
+# 滚到底能停，不会滚过头
+app.scroll_saves(50)
+check('滚到底停住', app.save_scroll == app.save_max_scroll(),
+      '%s / %s' % (app.save_scroll, app.save_max_scroll()))
+check('有滚动条滑块', app.save_thumb_rect() is not None)
+thumb = app.save_thumb_rect()
+check('滑块在轨道里',
+      thumb and app.layout.save_track.top <= thumb.top
+      and thumb.bottom <= app.layout.save_track.bottom, str(thumb))
+
+# 拖着滚动条滑块往下拉，列表跟着走
+app.save_scroll = 0
+app.save_drag = False
+app.on_left_click(thumb.center)
+check('按住滑块能开始拖', app.save_drag is True)
+app.handle_event(pygame.event.Event(pygame.MOUSEMOTION,
+                                     {'pos': (thumb.centerx, thumb.bottom - 6),
+                                      'rel': (0, 0), 'buttons': (1, 0, 0)}))
+check('拖动滑块列表跟着滚', app.save_scroll > 0, str(app.save_scroll))
+app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP,
+                                     {'pos': (thumb.centerx, thumb.bottom - 6),
+                                      'button': 1}))
+check('松开鼠标停止拖动', app.save_drag is False)
+
+# 「回到最新」把列表拉回最上面
+app.on_left_click(app.layout.save_top_btn.center)
+check('点回到最新回到顶部', app.save_scroll == 0, str(app.save_scroll))
+check('回到最新后页面还开着', app.save_page is True)
+
+# 上下键也能翻
+app.handle_event(pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_DOWN,
+                                                       'mod': 0, 'unicode': '',
+                                                       'scancode': 0}))
+check('下键往下翻', app.save_scroll > 0, str(app.save_scroll))
+app.handle_event(pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_UP,
+                                                       'mod': 0, 'unicode': '',
+                                                       'scancode': 0}))
+check('上键往回翻', app.save_scroll == 0, str(app.save_scroll))
+
+# 已经被滚出可见区域的那一行，点不到也点不中
+app.scroll_saves(3)
+rows = app.save_row_rects()
+hidden = rows[0]
+check('滚上去的行看不见了', hidden.bottom <= app.layout.save_body.y, str(hidden))
+app.on_left_click(hidden.center)
+check('看不见的行点不动', app.save_page is True)
+app.on_left_click(app.layout.save_top_btn.center)
+
+# 存档页面整体还在屏幕里，按钮不打架
+check('两个底部按钮不重叠',
+      not app.layout.save_top_btn.colliderect(app.layout.save_back_btn),
+      '%s %s' % (app.layout.save_top_btn, app.layout.save_back_btn))
+check('滚动条不挡着列表',
+      app.layout.save_track.left >= app.layout.save_body.right,
+      '%s %s' % (app.layout.save_track, app.layout.save_body))
+pygame.mouse.set_pos((app.layout.save_box.centerx, app.layout.save_title_y))
+app.draw()
+pygame.image.save(app.screen, os.path.join(TMP, 'xq_savepage_many.png'))
+check('多存档页面截图已生成',
+      os.path.exists(os.path.join(TMP, 'xq_savepage_many.png')))
+
+app.save_page = False
+app.paused = False
 app.save_dir = orig_dir
 shutil.rmtree(TEST_SAVE, ignore_errors=True)
 

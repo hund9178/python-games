@@ -23,7 +23,8 @@ GRAVITY = 1600.0          # 重力加速度
 INITIAL_SPEED = 800.0     # 初始滚动速度
 MAX_SPEED = 1100.0        # 速度上限，同时也是箭头长度的满量程
 BOOST_ADD = 220.0         # 按空格加速时增加的速度
-FLING_FACTOR = 1.5        # R 键「弹出去」时动量的放大倍数
+FLING_FACTOR = 1.5        # 释放蓄力时的爆发倍数
+FLING_MAX_SPEED = 1600.0  # 释放蓄力时的速度上限
 RANDOM_SPEED = (320.0, 780.0)  # 静止时随机加速的速度范围
 ROLL_FRICTION = 0.5       # 滚动摩擦：每秒保留的速度比例
 BOUNCE = 0.7              # 落地反弹系数
@@ -33,25 +34,44 @@ STOP_SPEED = 25.0         # 低于该速度视为静止
 # 箭头参数：起点在圆心，指向滚动方向，长度/颜色表示速度
 ARROW_MIN_LEN = 38.0      # 速度接近 0 时的箭头长度
 ARROW_MAX_LEN = 105.0     # 速度达到 MAX_SPEED 时的箭头长度
+
+# 右下角速度刻度条
+LEGEND_BAR_W = 220
+LEGEND_BAR_H = 14
+LEGEND_X = WIDTH - LEGEND_BAR_W - 30
+LEGEND_Y = HEIGHT - 60
 SPEED_STOPS = (            # 速度 → 颜色：越快颜色越深（浅绿 → 橙 → 深红）
     (0.0, (150, 240, 160)),
     (0.5, (255, 170, 50)),
     (1.0, (150, 15, 15)),
 )
+HOLD_STOPS = (             # 蓄力 → 颜色：越蓄越深（淡黄 → 橙 → 深红）
+    (0.0, (255, 245, 190)),
+    (0.5, (255, 190, 60)),
+    (1.0, (170, 30, 30)),
+)
+
+
+def ramp_color(stops, t):
+    """在几个色标之间插值取色，t 为 0~1，越大颜色越深。"""
+    t = max(0.0, min(1.0, t))
+    for i in range(len(stops) - 1):
+        t0, c0 = stops[i]
+        t1, c1 = stops[i + 1]
+        if t <= t1:
+            k = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
+            return tuple(int(c0[j] + (c1[j] - c0[j]) * k) for j in range(3))
+    return stops[-1][1]
 
 
 def speed_color(t):
     """按速度比例取颜色，t 为 0~1，越大颜色越深。"""
-    t = max(0.0, min(1.0, t))
-    for i in range(len(SPEED_STOPS) - 1):
-        t0, c0 = SPEED_STOPS[i]
-        t1, c1 = SPEED_STOPS[i + 1]
-        if t <= t1:
-            k = (t - t0) / (t1 - t0) if t1 > t0 else 0.0
-            return (int(c0[0] + (c1[0] - c0[0]) * k),
-                    int(c0[1] + (c1[1] - c0[1]) * k),
-                    int(c0[2] + (c1[2] - c0[2]) * k))
-    return SPEED_STOPS[-1][1]
+    return ramp_color(SPEED_STOPS, t)
+
+
+def hold_color(t):
+    """按蓄力比例取颜色，t 为 0~1，越大颜色越深。"""
+    return ramp_color(HOLD_STOPS, t)
 
 
 def direction_name(dx, dy):
@@ -65,9 +85,9 @@ class RollingBall:
     """在地面上滚动的球，带速度箭头。
 
     按键：
-      空格  滚动时沿当前方向加速；定住时按原来的方向和力度放出去
-      R     滚动时把球定住（变黄，保存当前的力和方向）；
-            攒着力时一次全放出来弹出去
+      空格  滚动时沿当前方向加速；定住时只加力（蓄力），球不会被弹出去
+      R     滚动时把球定住（变黄，锁住方向，保存当前的力）；
+            定住时释放全部蓄力，球飞快弹出去
     """
 
     def __init__(self, screen):
@@ -80,9 +100,8 @@ class RollingBall:
         self.angle = 0.0         # 圆球的滚动角度
         # --- 定住 / 蓄力 ---
         self.held = False           # 球是否被定住
-        self.hold_speed = 0.0       # 定住时保存的力（速度大小）
-        self.hold_dir = (1.0, 0.0)  # 定住时保存的方向
-        self.pending_force = 0.0    # 攒着还没放出来的力
+        self.hold_speed = 0.0       # 蓄了多少力（速度大小）
+        self.hold_dir = (1.0, 0.0)  # 定住时锁住的方向
         self.fling_flash = 0.0      # 弹出去时的特效
         self.clock_time = 0.0
 
@@ -93,24 +112,13 @@ class RollingBall:
         return math.hypot(self.vx, self.vy)
 
     def stored_speed(self):
-        """定住时保存的力，平时就是当前速度。"""
+        """定住时是蓄了多少力，平时就是当前速度。"""
         return self.hold_speed if self.held else self.speed()
 
     def boost(self):
-        """空格：定住时按原方向原力度放出去，滚动时沿当前方向加速。"""
+        """空格：滚动时沿当前方向加速；定住时只加力，不会弹出去。"""
         if self.held:
-            speed = self.hold_speed
-            if speed > STOP_SPEED:
-                ux, uy = self.hold_dir
-            else:
-                # 停稳以后再放出去，给个随机方向
-                ang = random.uniform(0.0, math.tau)
-                ux, uy = math.cos(ang), math.sin(ang)
-                speed = random.uniform(*RANDOM_SPEED)
-            self.vx, self.vy = ux * speed, uy * speed
-            self.held = False
-            # 放出去的力还攒着，等 R 一次全放出来
-            self.pending_force = speed
+            self.hold_speed = min(self.hold_speed + BOOST_ADD, MAX_SPEED)
             return
 
         speed = self.speed()
@@ -123,37 +131,22 @@ class RollingBall:
             ux, uy = math.cos(ang), math.sin(ang)
             new_speed = random.uniform(*RANDOM_SPEED)
         self.vx, self.vy = ux * new_speed, uy * new_speed
-        self.pending_force += BOOST_ADD
 
     def toggle_hold(self):
-        """R：平时把球定住（变黄），攒着力时一次全放出来弹出去。"""
+        """R：滚动时把球定住（变黄），定住时释放全部蓄力弹飞出去。"""
         if self.held:
-            # 定住时再按 R：直接弹出去，把保存的力全放出来
-            speed = min(self.hold_speed * FLING_FACTOR, MAX_SPEED)
+            # 释放全部蓄力，飞快弹出去
+            speed = min(self.hold_speed * FLING_FACTOR, FLING_MAX_SPEED)
             ux, uy = self.hold_dir
             self.vx, self.vy = ux * speed, uy * speed
             self.held = False
-            self.pending_force = 0.0
             self.fling_flash = 1.0
             return
 
-        if self.pending_force > 0:
-            # 攒着的力一次放完
-            speed = self.speed()
-            if speed > STOP_SPEED:
-                ux, uy = self.vx / speed, self.vy / speed
-            else:
-                ux, uy = 1.0, 0.0
-            new_speed = min(speed + self.pending_force, MAX_SPEED)
-            self.vx, self.vy = ux * new_speed, uy * new_speed
-            self.pending_force = 0.0
-            self.fling_flash = 1.0
-            return
-
-        # 定住球，保存当前的力和方向
+        # 定住球，锁住方向，保存当前的力当底子
         speed = self.speed()
         if speed > STOP_SPEED:
-            self.hold_speed = speed
+            self.hold_speed = min(speed, MAX_SPEED)
             self.hold_dir = (self.vx / speed, self.vy / speed)
         else:
             self.hold_speed = 0.0
@@ -168,7 +161,7 @@ class RollingBall:
             self.fling_flash = max(0.0, self.fling_flash - dt * 2.5)
 
         if self.held:
-            return  # 定住时球不动，保存的力也不衰减
+            return  # 定住时球不动，蓄的力也不衰减
 
         # 重力
         self.vy += GRAVITY * dt
@@ -201,7 +194,6 @@ class RollingBall:
         if on_ground and self.speed() < STOP_SPEED:
             self.vx = 0.0
             self.vy = 0.0
-            self.pending_force = 0.0  # 攒着的力被摩擦耗光了
 
         # 滚动角度：弧长 = 半径 * 角度
         self.angle += (self.vx / self.radius) * dt
@@ -209,13 +201,13 @@ class RollingBall:
     def arrow_state(self):
         """箭头的几何信息：(方向角, 长度, 颜色)。没有速度时返回 None。"""
         if self.held:
-            # 定住时画的是保存下来的力，方向和大小都不变
+            # 定住时画的是蓄了多少力，方向锁死，长度和颜色随蓄力变化
             if self.hold_speed <= STOP_SPEED:
                 return None
             t = min(1.0, self.hold_speed / MAX_SPEED)
             ang = math.atan2(self.hold_dir[1], self.hold_dir[0])
             length = ARROW_MIN_LEN + (ARROW_MAX_LEN - ARROW_MIN_LEN) * t
-            return ang, length, HOLD_COLOR
+            return ang, length, hold_color(t)
 
         speed = self.speed()
         if speed <= STOP_SPEED:
@@ -286,16 +278,28 @@ class RollingBall:
         pygame.draw.polygon(self.screen, color, pts)
 
 
-def draw_legend(screen, small_font):
-    """右下角的颜色图例，说明颜色越深速度越快。"""
-    bar_w, bar_h = 220, 14
-    x0, y0 = WIDTH - bar_w - 30, HEIGHT - 60
-    for i in range(bar_w):
-        pygame.draw.rect(screen, speed_color(i / (bar_w - 1)),
-                         (x0 + i, y0, 1, bar_h))
-    pygame.draw.rect(screen, LIGHT_GRAY, (x0, y0, bar_w, bar_h), 1)
-    screen.blit(small_font.render("慢", True, LIGHT_GRAY), (x0 - 26, y0 - 4))
-    screen.blit(small_font.render("快", True, LIGHT_GRAY), (x0 + bar_w + 6, y0 - 4))
+def legend_marker_x(speed):
+    """速度在刻度条上对应的横坐标。"""
+    t = max(0.0, min(1.0, speed / MAX_SPEED))
+    return int(LEGEND_X + t * (LEGEND_BAR_W - 1))
+
+
+def draw_legend(screen, small_font, speed):
+    """右下角的颜色图例，竖杠标出当前速度。"""
+    for i in range(LEGEND_BAR_W):
+        pygame.draw.rect(screen, speed_color(i / (LEGEND_BAR_W - 1)),
+                         (LEGEND_X + i, LEGEND_Y, 1, LEGEND_BAR_H))
+    pygame.draw.rect(screen, LIGHT_GRAY,
+                     (LEGEND_X, LEGEND_Y, LEGEND_BAR_W, LEGEND_BAR_H), 1)
+    screen.blit(small_font.render("慢", True, LIGHT_GRAY),
+                (LEGEND_X - 26, LEGEND_Y - 4))
+    screen.blit(small_font.render("快", True, LIGHT_GRAY),
+                (LEGEND_X + LEGEND_BAR_W + 6, LEGEND_Y - 4))
+
+    # 当前速度的竖杠
+    mx = legend_marker_x(speed)
+    pygame.draw.rect(screen, BLACK, (mx - 3, LEGEND_Y - 6, 7, LEGEND_BAR_H + 12))
+    pygame.draw.rect(screen, WHITE, (mx - 1, LEGEND_Y - 5, 3, LEGEND_BAR_H + 10))
 
 
 def main():
@@ -319,9 +323,9 @@ def main():
                 running = False
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_SPACE:
-                    ball.boost()  # 加速 / 把定住的球放出去
+                    ball.boost()  # 加速 / 蓄力
                 elif event.key == pygame.K_r:
-                    ball.toggle_hold()  # 定住 / 一次放出所有的力
+                    ball.toggle_hold()  # 定住 / 释放全部蓄力
                 elif event.key == pygame.K_ESCAPE:
                     running = False
 
@@ -343,8 +347,8 @@ def main():
         if ball.held:
             speed_text = font.render(f"蓄力: {ball.hold_speed:.1f} px/s", True,
                                      HOLD_COLOR)
-            dir_text = font.render("状态: 定住（球变黄，方向和力都锁着）",
-                                    True, HOLD_COLOR)
+            dir_text = font.render("状态: 定住（球变黄，方向锁着）", True,
+                                    HOLD_COLOR)
         else:
             speed_text = font.render(f"速度: {speed:.1f} px/s", True, GREEN)
             if speed > STOP_SPEED:
@@ -352,15 +356,15 @@ def main():
                 dir_text = font.render(f"方向: {name} ({deg:.0f}°)", True, WHITE)
             else:
                 dir_text = font.render("方向: 静止", True, LIGHT_GRAY)
-        hint_text = font.render("空格：加速（定住时按原方向放出去）", True, GRAY)
-        reset_text = font.render("R：定住球（变黄）／攒着力时一次全放出来", True,
+        hint_text = font.render("空格：加速（定住时只加力，不会弹出去）", True, GRAY)
+        reset_text = font.render("R：定住球（变黄）／再按一次释放全部蓄力", True,
                                  WHITE)
 
         screen.blit(speed_text, (20, 20))
         screen.blit(dir_text, (20, 55))
         screen.blit(hint_text, (20, 95))
         screen.blit(reset_text, (20, 130))
-        draw_legend(screen, small_font)
+        draw_legend(screen, small_font, ball.stored_speed())
 
         pygame.display.update()
 

@@ -72,6 +72,9 @@ C_REC_LINE = (206, 196, 178)
 C_REC_BTN = (128, 116, 92)
 C_REC_BTN_HOVER = (150, 137, 110)
 C_REC_SCROLL = (186, 176, 156)
+C_SAVE_ITEM = (252, 250, 244)
+C_SAVE_HOVER = (223, 235, 248)
+C_SAVE_HOVER_LINE = (58, 98, 136)
 
 # 棋盘上的“炮位/兵位”标记点（列, 行）
 MARKERS = [(1, 2), (7, 2), (1, 7), (7, 7),
@@ -193,13 +196,14 @@ class Layout:
             self.pause_btn_w, self.pause_btn_h)
 
     def _build_pause_box(self, w, h, big, tip_h=24):
-        """暂停弹窗的尺寸和内部按钮排布。"""
+        """暂停弹窗、读取存档页面的尺寸和内部按钮排布。"""
         gap = 14
         pad_x = 30
 
         self.pause_row1_h = 64 if big else 56
         self.pause_row2_h = 56 if big else 48
-        self.pause_row3_h = 60 if big else 52
+        self.pause_row3_h = 56 if big else 48
+        self.pause_row4_h = 60 if big else 52
         self.pause_title_h = 54
         self.pause_tip_h = tip_h + 22
 
@@ -208,7 +212,7 @@ class Layout:
 
         need_h = (pad_x + self.pause_title_h + self.pause_row1_h + gap
                   + self.pause_row2_h + gap + self.pause_row3_h + gap
-                  + self.pause_tip_h + pad_x)
+                  + self.pause_row4_h + gap + self.pause_tip_h + pad_x)
         # 屏幕太矮时按比例缩小按钮，别让面板超出屏幕
         avail = h - 2 * 40
         if need_h > avail and need_h > 0:
@@ -216,6 +220,7 @@ class Layout:
             self.pause_row1_h = int(self.pause_row1_h * k)
             self.pause_row2_h = int(self.pause_row2_h * k)
             self.pause_row3_h = int(self.pause_row3_h * k)
+            self.pause_row4_h = int(self.pause_row4_h * k)
             self.pause_title_h = int(self.pause_title_h * k)
             self.pause_tip_h = int(self.pause_tip_h * k)
             need_h = avail
@@ -228,13 +233,33 @@ class Layout:
         self.pause_row1_y = top
         self.pause_row2_y = self.pause_row1_y + self.pause_row1_h + gap
         self.pause_row3_y = self.pause_row2_y + self.pause_row2_h + gap
-        self.pause_tip_y = self.pause_row3_y + self.pause_row3_h + gap
+        self.pause_row4_y = self.pause_row3_y + self.pause_row3_h + gap
+        self.pause_tip_y = self.pause_row4_y + self.pause_row4_h + gap
 
         self.pause_x = self.pause_box.x + pad_x
         self.pause_gap = gap
         self.pause_w3 = (inner_w - 2 * gap) // 3
         self.pause_w4 = (inner_w - 3 * gap) // 4
         self.pause_w2 = (inner_w - gap) // 2
+
+        # ---- 读取存档的页面 ----
+        sw = int(min(680, w - 2 * 40))
+        sh = int(min(520, h - 2 * 40))
+        self.save_box = pygame.Rect((w - sw) // 2, (h - sh) // 2, sw, sh)
+        self.save_title_y = self.save_box.y + pad_x + 26
+        self.save_row_h = 46 if big else 40
+        self.save_back_h = 52 if big else 46
+        self.save_back_w = 168
+        self.save_back_btn = pygame.Rect(
+            self.save_box.centerx - self.save_back_w // 2,
+            self.save_box.bottom - pad_x - self.save_back_h,
+            self.save_back_w, self.save_back_h)
+        list_top = self.save_box.y + pad_x + 56
+        list_bottom = self.save_back_btn.y - gap
+        self.save_body = pygame.Rect(self.save_box.x + pad_x, list_top,
+                                     sw - pad_x * 2,
+                                     max(60, list_bottom - list_top))
+        self.f_save_title = max(24, int(h * 0.035))
 
     def board_x(self, col):
         return self.board_x0 + col * self.cell
@@ -368,9 +393,10 @@ class XiangqiApp:
         self.running = True
 
         # 棋谱面板
-        self.panel_mode = 'record'  # 'record' 棋谱 / 'saves' 存档列表
         self.record_scroll = 0
         self.save_items = []
+        self.save_page = False      # 是否正在「读取棋局」页面
+        self.save_scroll = 0
         self.save_dir = save_folder()
         self.refresh_save_list()
 
@@ -444,22 +470,28 @@ class XiangqiApp:
                                        'rect': pygame.Rect(x, L.pause_row2_y,
                                                            L.pause_w4, L.pause_row2_h),
                                        'style': 'normal'})
-        row3 = [('resume', '继 续'), ('exit', '退 出')]
+        row3 = [('save', '保 存'), ('load', '读 取')]
         for i, (bid, label) in enumerate(row3):
             x = L.pause_x + i * (L.pause_w2 + L.pause_gap)
             self.pause_buttons.append({'id': bid, 'label': label,
                                        'rect': pygame.Rect(x, L.pause_row3_y,
                                                            L.pause_w2, L.pause_row3_h),
+                                       'style': 'primary'})
+        row4 = [('resume', '继 续'), ('exit', '退 出')]
+        for i, (bid, label) in enumerate(row4):
+            x = L.pause_x + i * (L.pause_w2 + L.pause_gap)
+            self.pause_buttons.append({'id': bid, 'label': label,
+                                       'rect': pygame.Rect(x, L.pause_row4_y,
+                                                           L.pause_w2, L.pause_row4_h),
                                        'style': 'danger' if bid == 'exit' else 'primary'})
 
-        # 棋谱面板右上角的小按钮：保存 / 读取 / 上翻 / 下翻
+        # 棋谱面板右上角的小按钮：上翻 / 下翻
         self.rec_buttons = []
         bw = int(max(46, min(62, L.rec.width * 0.125)))
         bh = max(24, L.rec_head_h - 8)
         gap = 5
-        x = L.rec.right - 12 - (4 * bw + 3 * gap)
-        for bid, label in (('save', '保存'), ('load', '读取'),
-                           ('up', '▲'), ('down', '▼')):
+        x = L.rec.right - 12 - (2 * bw + gap)
+        for bid, label in (('up', '▲'), ('down', '▼')):
             self.rec_buttons.append({'id': bid, 'label': label,
                                      'rect': pygame.Rect(x, L.rec.y + 6, bw, bh)})
             x += bw + gap
@@ -478,7 +510,6 @@ class XiangqiApp:
         self.ai = None
         self.ai_pending = False
         self.ai_avoid = None
-        self.panel_mode = 'record'
         self.record_scroll = 0
 
     def undo(self):
@@ -585,7 +616,10 @@ class XiangqiApp:
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                self.paused = not self.paused
+                if self.save_page:
+                    self.save_page = False
+                else:
+                    self.paused = not self.paused
             elif self.paused:
                 return
             elif ev.key == pygame.K_r:
@@ -597,13 +631,20 @@ class XiangqiApp:
             elif ev.key == pygame.K_s:
                 self.save_game()
             elif ev.key == pygame.K_l:
-                self.toggle_save_list()
+                self.paused = True
+                self.refresh_save_list()
+                self.save_page = True
+                self.save_scroll = 0
             elif ev.key == pygame.K_m:
                 self.toggle_mode()
             elif ev.key == pygame.K_f:
                 self.toggle_fullscreen()
             return
         if ev.type == pygame.MOUSEWHEEL:
+            if self.save_page:
+                if self.layout.save_body.collidepoint(pygame.mouse.get_pos()):
+                    self.scroll_saves(-ev.y)
+                return
             if self.layout.rec.collidepoint(pygame.mouse.get_pos()):
                 self.scroll_record(-ev.y)
             return
@@ -616,6 +657,18 @@ class XiangqiApp:
                 self.hint_move = None
 
     def on_left_click(self, pos):
+        if self.save_page:
+            # 存档列表页面：只认这一页上的按钮和条目
+            if self.layout.save_back_btn.collidepoint(pos):
+                self.save_page = False
+                return
+            for i, rect in enumerate(self.save_row_rects()):
+                if rect.collidepoint(pos) and i < len(self.save_items):
+                    self.load_game(self.save_items[i]['path'])
+                    self.save_page = False
+                    self.paused = False
+                    return
+            return
         if self.paused:
             # 暂停时只认暂停面板里的按钮
             for btn in self.pause_buttons:
@@ -625,18 +678,12 @@ class XiangqiApp:
             return
         if self.layout.pause_btn.collidepoint(pos):
             self.paused = True
+            self.save_page = False
             return
         for btn in self.rec_buttons:
             if btn['rect'].collidepoint(pos):
                 self.on_rec_button(btn['id'])
                 return
-        # 点击棋谱里的存档条目
-        if self.panel_mode == 'saves':
-            rects = self.panel_row_rects()
-            for i, rect in enumerate(rects):
-                if rect.collidepoint(pos) and i < len(self.save_items):
-                    self.load_game(self.save_items[i]['path'])
-                    return
 
         r = self.row_at(pos[1])
         c = self.col_at(pos[0])
@@ -696,15 +743,22 @@ class XiangqiApp:
             self.toggle_fullscreen()
         elif bid == 'resume':
             self.paused = False
+            self.save_page = False
+        elif bid == 'save':
+            # 存好档直接回到棋局
+            self.save_game()
+            self.save_page = False
+            self.paused = False
+        elif bid == 'load':
+            # 弹出一个单独的存档列表页面
+            self.refresh_save_list()
+            self.save_page = True
+            self.save_scroll = 0
         elif bid == 'exit':
             self.running = False
 
     def on_rec_button(self, bid):
-        if bid == 'save':
-            self.save_game()
-        elif bid == 'load':
-            self.toggle_save_list()
-        elif bid == 'up':
+        if bid == 'up':
             self.scroll_record(-1)
         elif bid == 'down':
             self.scroll_record(1)
@@ -718,9 +772,7 @@ class XiangqiApp:
 
     # -- 棋谱面板 ----------------------------------------------------------
     def panel_items(self):
-        """面板当前显示的条目：棋谱记录或存档列表。"""
-        if self.panel_mode == 'saves':
-            return list(self.save_items)
+        """面板里显示的条目：这一局的走子记录。"""
         out = []
         for i, item in enumerate(self.history):
             note, mover, cap = item
@@ -768,27 +820,39 @@ class XiangqiApp:
                 if not fn.lower().endswith('.json'):
                     continue
                 path = os.path.join(folder, fn)
-                label, moves = fn, 0
+                label, moves, mode = fn, 0, 'ai'
                 try:
                     with open(path, 'r', encoding='utf-8') as f:
                         data = json.load(f)
                     label = data.get('saved_at', fn)
                     moves = len(data.get('moves') or [])
+                    mode = data.get('mode', 'ai')
                 except Exception:
                     pass
                 items.append({'kind': 'save', 'path': path, 'label': label,
-                              'info': '共 %d 手' % moves})
+                              'info': '共 %d 手 · %s' % (moves,
+                                                '人机' if mode == 'ai' else '双人')})
         items.sort(key=lambda it: it['label'], reverse=True)
         self.save_items = items
 
-    def toggle_save_list(self):
-        if self.panel_mode == 'saves':
-            self.panel_mode = 'record'
-            self.record_scroll = 0
-        else:
-            self.refresh_save_list()
-            self.panel_mode = 'saves'
-            self.record_scroll = 0
+    def save_row_rects(self):
+        """存档列表里每一行的位置（用于判断鼠标点在哪个存档上）。"""
+        L = self.layout
+        body = L.save_body
+        rects = []
+        y = body.y - self.save_scroll
+        for i in range(len(self.save_items)):
+            rects.append(pygame.Rect(body.x, y, body.width, L.save_row_h))
+            y += L.save_row_h
+        return rects
+
+    def scroll_saves(self, rows):
+        L = self.layout
+        body = L.save_body
+        total = len(self.save_items) * L.save_row_h
+        max_scroll = max(0, total - body.height)
+        self.save_scroll = max(0, min(max_scroll,
+                                       self.save_scroll + rows * L.save_row_h))
 
     def save_game(self):
         folder = self.save_dir
@@ -853,7 +917,6 @@ class XiangqiApp:
         res, msg = game_result(st)
         if res != 'playing':
             self.result = (res, msg)
-        self.panel_mode = 'record'
         self.record_scroll = 0
         self.ai = None
         self.ai_pending = False
@@ -895,11 +958,6 @@ class XiangqiApp:
             return '全屏：%s' % ('开' if self.fullscreen else '关')
         return label
 
-    def rec_button_label(self, bid, label):
-        if bid == 'load':
-            return '取消' if self.panel_mode == 'saves' else '读取'
-        return label
-
     # -- 绘制 --------------------------------------------------------------
     def draw(self):
         self.screen.fill(C_WINDOW)
@@ -913,6 +971,8 @@ class XiangqiApp:
         self.draw_font_warning()
         if self.paused:
             self.draw_pause_panel()
+            if self.save_page:
+                self.draw_save_page()
         pygame.display.flip()
 
     def draw_font_warning(self):
@@ -1127,9 +1187,8 @@ class XiangqiApp:
         pygame.draw.rect(self.screen, C_REC_LINE, rec, border_radius=10, width=2)
 
         # 标题
-        title = '棋谱记录' if self.panel_mode == 'record' else '选择棋局'
         f = self.fonts.get(L.f_rec_head, bold=True)
-        img = f.render(title, True, C_TEXT_DARK)
+        img = f.render('棋谱记录', True, C_TEXT_DARK)
         self.screen.blit(img, (rec.x + 12, rec.y + 5))
 
         # 右上角小按钮
@@ -1139,8 +1198,7 @@ class XiangqiApp:
             pygame.draw.rect(self.screen, C_REC_BTN_HOVER if hover else C_REC_BTN,
                              rect, border_radius=6)
             fb = self.fonts.get(max(15, int(L.f_rec * 0.82)), bold=True)
-            label = self.rec_button_label(btn['id'], btn['label'])
-            t = fb.render(label, True, (255, 255, 255))
+            t = fb.render(btn['label'], True, (255, 255, 255))
             self.screen.blit(t, t.get_rect(center=rect.center))
 
         # 内容
@@ -1150,8 +1208,7 @@ class XiangqiApp:
         items = self.panel_items()
         if not items:
             f2 = self.fonts.get(L.f_rec)
-            txt = '还没有保存的棋局' if self.panel_mode == 'saves' else '还没有走棋'
-            img = f2.render(txt, True, C_TEXT_DIM)
+            img = f2.render('还没有走棋', True, C_TEXT_DIM)
             self.screen.blit(img, img.get_rect(center=(body.centerx,
                                                        body.y + L.rec_row_h // 2)))
         else:
@@ -1159,10 +1216,7 @@ class XiangqiApp:
                 y = body.y - self.record_scroll + i * L.rec_row_h
                 if y + L.rec_row_h < body.y or y > body.bottom:
                     continue
-                if it['kind'] == 'move':
-                    self.draw_move_row(it, body, y)
-                else:
-                    self.draw_save_row(it, body, y)
+                self.draw_move_row(it, body, y)
         self.screen.set_clip(clip)
 
         # 滚动条
@@ -1200,17 +1254,6 @@ class XiangqiApp:
             cimg = fc.render('吃%s' % it['cap'], True, C_TEXT_DIM)
             self.screen.blit(cimg, (body.x + 90 + img.get_width(),
                                     y + (row_h - cimg.get_height()) // 2))
-
-    def draw_save_row(self, it, body, y):
-        L = self.layout
-        row_h = L.rec_row_h
-        f = self.fonts.get(L.f_rec)
-        img = f.render(it['label'], True, C_TEXT_DARK)
-        self.screen.blit(img, (body.x + 8, y + (row_h - img.get_height()) // 2))
-        fc = self.fonts.get(max(14, int(L.f_rec * 0.82)))
-        cimg = fc.render(it['info'], True, C_TEXT_DIM)
-        self.screen.blit(cimg, (body.x + 14 + img.get_width(),
-                                y + (row_h - cimg.get_height()) // 2))
 
     def draw_pause_button(self):
         """顶栏右上角的「暂停」按钮。"""
@@ -1293,6 +1336,88 @@ class XiangqiApp:
         for img in imgs:
             self.screen.blit(img, img.get_rect(center=(L.pause_box.centerx, y)))
             y += img.get_height() + 4
+
+    def draw_save_page(self):
+        """读取棋局页面：单独一个面板，列出所有存档。"""
+        L = self.layout
+        # 再压暗一层，把注意力拉到这一页上
+        veil = pygame.Surface((L.w, L.h), pygame.SRCALPHA)
+        veil.fill((18, 16, 14, 120))
+        self.screen.blit(veil, (0, 0))
+
+        box = L.save_box
+        shadow = pygame.Surface((box.width + 28, box.height + 28), pygame.SRCALPHA)
+        pygame.draw.rect(shadow, (0, 0, 0, 80), shadow.get_rect(), border_radius=20)
+        self.screen.blit(shadow, (box.x - 14, box.y - 8))
+        pygame.draw.rect(self.screen, C_CARD, box, border_radius=18)
+        pygame.draw.rect(self.screen, C_CARD_LINE, box, border_radius=18, width=3)
+
+        f = self.fonts.get(L.f_save_title, bold=True)
+        img = f.render('读 取 棋 局', True, C_TEXT_DARK)
+        self.screen.blit(img, img.get_rect(center=(box.centerx, L.save_title_y)))
+
+        body = L.save_body
+        clip = self.screen.get_clip()
+        self.screen.set_clip(body)
+        if not self.save_items:
+            f2 = self.fonts.get(max(16, int(L.save_row_h * 0.46)))
+            img = f2.render('还没有保存的棋局', True, C_TEXT_DIM)
+            self.screen.blit(img, img.get_rect(center=(body.centerx, body.y + 28)))
+        else:
+            mouse = pygame.mouse.get_pos()
+            rects = self.save_row_rects()
+            for i, it in enumerate(self.save_items):
+                rect = rects[i]
+                if rect.bottom < body.y or rect.y > body.bottom:
+                    continue
+                self.draw_save_item(it, rect, rect.collidepoint(mouse))
+        self.screen.set_clip(clip)
+
+        self.draw_save_scrollbar()
+        self.draw_save_back_button()
+
+    def draw_save_item(self, it, rect, hover):
+        """存档列表里的一条，鼠标指上去时整条加个框。"""
+        L = self.layout
+        if hover:
+            pygame.draw.rect(self.screen, C_SAVE_HOVER, rect, border_radius=10)
+            pygame.draw.rect(self.screen, C_SAVE_HOVER_LINE, rect,
+                             border_radius=10, width=2)
+        else:
+            pygame.draw.rect(self.screen, C_SAVE_ITEM, rect, border_radius=10)
+
+        f = self.fonts.get(max(16, int(L.save_row_h * 0.40)), bold=True)
+        img = f.render(it['label'], True, C_TEXT_DARK)
+        self.screen.blit(img, (rect.x + 14, rect.centery - img.get_height() // 2))
+
+        f2 = self.fonts.get(max(14, int(L.save_row_h * 0.32)))
+        img2 = f2.render(it['info'], True, C_TEXT_DIM)
+        self.screen.blit(img2, (rect.right - 14 - img2.get_width(),
+                                 rect.centery - img2.get_height() // 2))
+
+    def draw_save_scrollbar(self):
+        L = self.layout
+        body = L.save_body
+        total = len(self.save_items) * L.save_row_h
+        if total <= body.height:
+            return
+        h = max(30, int(body.height * body.height / float(total)))
+        y = body.y + int((body.height - h) *
+                         min(1.0, self.save_scroll / float(total - body.height)))
+        bar = pygame.Rect(body.right - 6, y, 4, h)
+        pygame.draw.rect(self.screen, C_REC_SCROLL, bar, border_radius=2)
+
+    def draw_save_back_button(self):
+        """读取页面底部的「返回」按钮。"""
+        L = self.layout
+        rect = L.save_back_btn
+        hover = rect.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(self.screen, C_BTN_HOVER if hover else C_BTN,
+                         rect, border_radius=10)
+        pygame.draw.rect(self.screen, C_BTN_LINE, rect, border_radius=10, width=2)
+        f = self.fonts.get(L.f_btn2, bold=True)
+        img = f.render('返 回', True, C_BUTTON_TEXT)
+        self.screen.blit(img, img.get_rect(center=rect.center))
 
     def draw_overlay(self):
         if not self.result:

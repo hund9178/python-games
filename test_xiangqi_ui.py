@@ -45,7 +45,7 @@ BY = app.board_y
 
 check('窗口尺寸', app.screen.get_size() == (660, 1000), str(app.screen.get_size()))
 check('没有右侧栏', not hasattr(xiangqi, 'PANEL_X'))
-check('暂停面板按钮 9 个', len(app.pause_buttons) == 9, str(len(app.pause_buttons)))
+check('暂停面板按钮 11 个', len(app.pause_buttons) == 11, str(len(app.pause_buttons)))
 check('按钮尺寸够大', all(b['rect'].width >= 100 and b['rect'].height >= 44
                           for b in app.pause_buttons))
 check('主界面没有底部按钮行', not hasattr(app, 'buttons'))
@@ -285,20 +285,50 @@ check('保存棋局成功', ok, app.status)
 files = [f for f in os.listdir(TEST_SAVE) if f.endswith('.json')]
 check('存档文件已生成', len(files) == 1, str(files))
 
-app.toggle_save_list()
-check('切到存档列表', app.panel_mode == 'saves')
-check('存档列表有这一局', len(app.save_items) == 1, str(app.save_items))
+# 暂停菜单里的「保存」：存完直接回到棋局
+app.paused = True
+app.on_button('save')
+check('点保存后回到棋局', app.paused is False)
+
+# 暂停菜单里的「读取」：弹出一个单独的存档页面
+app.paused = True
+app.on_button('load')
+check('点读取后弹出存档页面', app.save_page is True)
+check('存档页面列出了这一局', len(app.save_items) >= 1, str(app.save_items))
 check('存档列表显示手数', app.save_items and '手' in app.save_items[0]['info'],
       str(app.save_items[:1]))
+check('存档页面在屏幕内',
+      app.layout.save_box.left >= 0 and app.layout.save_box.right <= app.layout.w
+      and app.layout.save_box.bottom <= app.layout.h, str(app.layout.save_box))
 
-app.load_game(app.save_items[0]['path'])
-check('读取后回到棋谱模式', app.panel_mode == 'record')
+# 鼠标停在存档上会有提示框
+rects = app.save_row_rects()
+check('存档条目有位置',
+      len(rects) == len(app.save_items) and rects[0].width > 0, str(rects))
+pygame.mouse.set_pos(rects[0].center)
+app.draw()
+pygame.image.save(app.screen, os.path.join(TMP, 'xq_savepage.png'))
+check('读取页面截图已生成',
+      os.path.exists(os.path.join(TMP, 'xq_savepage.png')))
+
+# 点存档条目：读进来并且关掉菜单
+app.on_left_click(rects[0].center)
+check('点存档后关掉页面', app.save_page is False)
+check('点存档后回到棋局', app.paused is False)
 check('读取后棋盘复原',
       app.state.board[7][4] is not None and app.state.board[2][4] is not None,
       str(app.state.board[7][4]))
 check('读取后记录复原', len(app.history) == 2, str(app.history))
 check('读取后轮次正确', app.state.turn == RED, str(app.state.turn))
 check('读取后模式正确', app.mode == 'pvp', app.mode)
+
+# 存档页面上的「返回」只回到暂停菜单
+app.paused = True
+app.on_button('load')
+app.on_left_click(app.layout.save_back_btn.center)
+check('点返回后关掉存档页面', app.save_page is False)
+check('点返回后还在暂停菜单', app.paused is True)
+app.paused = False
 
 app.save_dir = orig_dir
 shutil.rmtree(TEST_SAVE, ignore_errors=True)

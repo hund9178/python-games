@@ -636,6 +636,7 @@ class XiangqiApp:
             if ev.key == pygame.K_ESCAPE:
                 if self.save_page:
                     self.save_page = False
+                    self.save_drag = False
                 else:
                     self.paused = not self.paused
                 return
@@ -669,6 +670,7 @@ class XiangqiApp:
                 self.refresh_save_list()
                 self.save_page = True
                 self.save_scroll = 0
+                self.save_drag = False
             elif ev.key == pygame.K_m:
                 self.toggle_mode()
             elif ev.key == pygame.K_f:
@@ -702,6 +704,7 @@ class XiangqiApp:
             # 存档列表页面：只认这一页上的按钮和条目
             if self.layout.save_back_btn.collidepoint(pos):
                 self.save_page = False
+                self.save_drag = False
                 return
             if self.layout.save_top_btn.collidepoint(pos):
                 self.save_scroll = 0
@@ -724,6 +727,7 @@ class XiangqiApp:
                 if rect.collidepoint(pos) and i < len(self.save_items):
                     self.load_game(self.save_items[i]['path'])
                     self.save_page = False
+                    self.save_drag = False
                     self.paused = False
                     return
             return
@@ -802,16 +806,19 @@ class XiangqiApp:
         elif bid == 'resume':
             self.paused = False
             self.save_page = False
+            self.save_drag = False
         elif bid == 'save':
             # 存好档直接回到棋局
             self.save_game()
             self.save_page = False
+            self.save_drag = False
             self.paused = False
         elif bid == 'load':
             # 弹出一个单独的存档列表页面
             self.refresh_save_list()
             self.save_page = True
             self.save_scroll = 0
+            self.save_drag = False
         elif bid == 'exit':
             self.running = False
 

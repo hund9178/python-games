@@ -391,6 +391,19 @@ app.handle_event(pygame.event.Event(pygame.MOUSEBUTTONUP,
                                       'button': 1}))
 check('松开鼠标停止拖动', app.save_drag is False)
 
+# 拖着的时候按 Esc 关掉页面，拖动状态也要跟着清掉
+app.on_left_click(thumb.center)
+check('重新按住滑块', app.save_drag is True)
+app.handle_event(pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_ESCAPE,
+                                                       'mod': 0, 'unicode': '',
+                                                       'scancode': 0}))
+check('Esc 关掉读取页面', app.save_page is False)
+check('关页面后不残留拖动状态', app.save_drag is False)
+app.paused = True
+app.on_button('load')
+check('重新打开读取页面', app.save_page is True)
+check('重新打开时不残留拖动状态', app.save_drag is False)
+
 # 「回到最新」把列表拉回最上面
 app.on_left_click(app.layout.save_top_btn.center)
 check('点回到最新回到顶部', app.save_scroll == 0, str(app.save_scroll))

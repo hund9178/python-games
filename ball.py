@@ -21,19 +21,24 @@ HOLD_COLOR = (255, 214, 64)  # 定住时的黄色
 GROUND_OFFSET = 100.0     # 地面离窗口底部的距离
 GRAVITY = 1600.0          # 重力加速度
 INITIAL_SPEED = 800.0     # 初始滚动速度
-MAX_SPEED = 1100.0        # 速度上限，同时也是箭头长度的满量程
+MAX_SPEED = 1100.0        # 普通空格加速的速度上限（已经更快时只改方向，不减速）
 BOOST_ADD = 220.0         # 按空格加速时增加的速度
 FLING_FACTOR = 1.5        # 释放蓄力时的爆发倍数
-FLING_MAX_SPEED = 1600.0  # 释放蓄力时的速度上限
+SPEED_SCALE_MAX = 1600.0  # 满量程：刻度条、箭头长度和颜色都以它为上限
 RANDOM_SPEED = (320.0, 780.0)  # 静止时随机加速的速度范围
 ROLL_FRICTION = 0.5       # 滚动摩擦：每秒保留的速度比例
 BOUNCE = 0.7              # 落地反弹系数
 WALL_BOUNCE = 0.82        # 撞墙反弹系数
 STOP_SPEED = 25.0         # 低于该速度视为静止
 
+# 定住（变黄）后的限时与闪烁
+HOLD_MAX_TIME = 3.0       # 定住多久后自动放开（秒）
+HOLD_FLASH_MIN_HZ = 2.0   # 刚定住时的闪烁频率
+HOLD_FLASH_MAX_HZ = 14.0  # 快到自动放开时的闪烁频率
+
 # 箭头参数：起点在圆心，指向滚动方向，长度/颜色表示速度
 ARROW_MIN_LEN = 38.0      # 速度接近 0 时的箭头长度
-ARROW_MAX_LEN = 105.0     # 速度达到 MAX_SPEED 时的箭头长度
+ARROW_MAX_LEN = 105.0     # 速度达到满量程（SPEED_SCALE_MAX）时的箭头长度
 
 # 右下角速度刻度条
 LEGEND_BAR_W = 220
@@ -85,7 +90,7 @@ class RollingBall:
     """在地面上滚动的球，带速度箭头。
 
     按键：
-      空格  滚动时沿当前方向加速；定住时只加力（蓄力），球不会被弹出去
+      空格  朝鼠标方向加速；定住时只加力（蓄力），球不会被弹出去
       R     滚动时把球定住（变黄，锁住方向，保存当前的力）；
             定住时释放全部蓄力，球飞快弹出去
     """
@@ -102,6 +107,8 @@ class RollingBall:
         self.held = False           # 球是否被定住
         self.hold_speed = 0.0       # 蓄了多少力（速度大小）
         self.hold_dir = (1.0, 0.0)  # 定住时锁住的方向
+        self.hold_time = 0.0        # 已经定住多久（秒），到点自动放开
+        self.flash_phase = 0.0      # 闪烁的相位，累加出来的，实际频率才准
         self.fling_flash = 0.0      # 弹出去时的特效
         self.clock_time = 0.0
 
@@ -115,44 +122,91 @@ class RollingBall:
         """定住时是蓄了多少力，平时就是当前速度。"""
         return self.hold_speed if self.held else self.speed()
 
-    def boost(self):
-        """空格：滚动时沿当前方向加速；定住时只加力，不会弹出去。"""
+    def boost(self, target=None):
+        """空格：朝鼠标方向加速。target 是鼠标位置。
+
+        定住时只是加力，球不动；滚动时把速度方向掰向鼠标。
+        """
         if self.held:
-            self.hold_speed = min(self.hold_speed + BOOST_ADD, MAX_SPEED)
+            self.hold_speed = min(self.hold_speed + BOOST_ADD, SPEED_SCALE_MAX)
             return
 
         speed = self.speed()
+        ux, uy = self._direction_to(target)
         if speed > STOP_SPEED:
-            ux, uy = self.vx / speed, self.vy / speed
-            new_speed = min(speed + BOOST_ADD, MAX_SPEED)
+            # 速度已经超过普通加速上限（比如刚弹飞出去）时，加速只改方向，
+            # 不能反而把球拖慢
+            new_speed = min(speed + BOOST_ADD, max(MAX_SPEED, speed))
         else:
-            # 完全静止：随机方向加速
-            ang = random.uniform(0.0, math.tau)
-            ux, uy = math.cos(ang), math.sin(ang)
+            # 完全静止：朝着鼠标弹出去，速度随机
             new_speed = random.uniform(*RANDOM_SPEED)
         self.vx, self.vy = ux * new_speed, uy * new_speed
+
+    def _direction_to(self, target):
+        """朝目标（鼠标）方向的单位向量；目标就在球心时保持原来的方向。"""
+        if target is not None:
+            dx = target[0] - self.x
+            dy = target[1] - self.y
+            dist = math.hypot(dx, dy)
+            if dist > 1e-6:
+                return dx / dist, dy / dist
+
+        speed = self.speed()
+        if speed > STOP_SPEED:
+            return self.vx / speed, self.vy / speed
+        ang = random.uniform(0.0, math.tau)
+        return math.cos(ang), math.sin(ang)
 
     def toggle_hold(self):
         """R：滚动时把球定住（变黄），定住时释放全部蓄力弹飞出去。"""
         if self.held:
-            # 释放全部蓄力，飞快弹出去
-            speed = min(self.hold_speed * FLING_FACTOR, FLING_MAX_SPEED)
-            ux, uy = self.hold_dir
-            self.vx, self.vy = ux * speed, uy * speed
-            self.held = False
-            self.fling_flash = 1.0
+            self.fling()
             return
 
         # 定住球，锁住方向，保存当前的力当底子
         speed = self.speed()
         if speed > STOP_SPEED:
-            self.hold_speed = min(speed, MAX_SPEED)
+            self.hold_speed = min(speed, SPEED_SCALE_MAX)
             self.hold_dir = (self.vx / speed, self.vy / speed)
         else:
             self.hold_speed = 0.0
             self.hold_dir = (1.0, 0.0)
         self.held = True
+        self.hold_time = 0.0
+        self.flash_phase = 0.0
         self.vx = self.vy = 0.0
+
+    def fling(self):
+        """释放全部蓄力，球飞快弹出去。定住超时会自动调用。"""
+        speed = self.hold_speed
+        ux, uy = self.hold_dir
+        if speed > STOP_SPEED:
+            speed = min(speed * FLING_FACTOR, SPEED_SCALE_MAX)
+        else:
+            # 停稳以后才放开：随机方向弹出去
+            ang = random.uniform(0.0, math.tau)
+            ux, uy = math.cos(ang), math.sin(ang)
+            speed = random.uniform(*RANDOM_SPEED)
+        self.vx, self.vy = ux * speed, uy * speed
+        self.held = False
+        self.hold_time = 0.0
+        self.flash_phase = 0.0
+        self.fling_flash = 1.0
+
+    def hold_left(self):
+        """还能定住多久（秒），到 0 就自动放开。"""
+        return max(0.0, HOLD_MAX_TIME - self.hold_time)
+
+    def flash_hz(self):
+        """当前的闪烁频率（Hz），定住越久闪得越快。"""
+        t = min(1.0, self.hold_time / HOLD_MAX_TIME)
+        return HOLD_FLASH_MIN_HZ + (HOLD_FLASH_MAX_HZ - HOLD_FLASH_MIN_HZ) * t
+
+    def flash_factor(self):
+        """定住时的闪烁亮度 0~1，闪烁频率随定住时间越来越快。"""
+        if not self.held:
+            return 1.0
+        return 1.0 if self.flash_phase < 0.5 else 0.2
 
     def update(self, dt):
         """按时间步长 dt（秒）推进物理，帧率变化不影响手感。"""
@@ -161,7 +215,13 @@ class RollingBall:
             self.fling_flash = max(0.0, self.fling_flash - dt * 2.5)
 
         if self.held:
-            return  # 定住时球不动，蓄的力也不衰减
+            # 定住时球不动，蓄的力也不衰减；时间到了自动放开
+            self.hold_time += dt
+            # 相位按当前频率累加，闪烁的快慢才和 flash_hz() 一致
+            self.flash_phase = (self.flash_phase + self.flash_hz() * dt) % 1.0
+            if self.hold_time >= HOLD_MAX_TIME:
+                self.fling()
+            return
 
         # 重力
         self.vy += GRAVITY * dt
@@ -204,7 +264,7 @@ class RollingBall:
             # 定住时画的是蓄了多少力，方向锁死，长度和颜色随蓄力变化
             if self.hold_speed <= STOP_SPEED:
                 return None
-            t = min(1.0, self.hold_speed / MAX_SPEED)
+            t = min(1.0, self.hold_speed / SPEED_SCALE_MAX)
             ang = math.atan2(self.hold_dir[1], self.hold_dir[0])
             length = ARROW_MIN_LEN + (ARROW_MAX_LEN - ARROW_MIN_LEN) * t
             return ang, length, hold_color(t)
@@ -212,7 +272,7 @@ class RollingBall:
         speed = self.speed()
         if speed <= STOP_SPEED:
             return None
-        t = min(1.0, speed / MAX_SPEED)
+        t = min(1.0, speed / SPEED_SCALE_MAX)
         ang = math.atan2(self.vy, self.vx)
         length = ARROW_MIN_LEN + (ARROW_MAX_LEN - ARROW_MIN_LEN) * t
         return ang, length, speed_color(t)
@@ -235,11 +295,13 @@ class RollingBall:
         self._draw_fling_flash(pos)
 
     def _draw_held(self, pos):
-        """定住时球变黄，外面套一圈呼吸光环。"""
-        pygame.draw.circle(self.screen, HOLD_COLOR, pos, self.radius)
+        """定住时球变黄并不停闪烁，外面套一圈呼吸光环。"""
+        factor = self.flash_factor()
+        body = tuple(int(c * factor) for c in HOLD_COLOR)
+        pygame.draw.circle(self.screen, body, pos, self.radius)
         pygame.draw.circle(self.screen, WHITE, pos, self.radius, 2)
         pulse = 4 + 3 * math.sin(self.clock_time * 6.0)
-        pygame.draw.circle(self.screen, HOLD_COLOR, pos,
+        pygame.draw.circle(self.screen, body, pos,
                            int(self.radius + pulse), 2)
 
     def _draw_fling_flash(self, pos):
@@ -257,7 +319,7 @@ class RollingBall:
 
         ang, length, color = state
         speed = self.stored_speed()
-        t = min(1.0, speed / MAX_SPEED)
+        t = min(1.0, speed / SPEED_SCALE_MAX)
         ux, uy = math.cos(ang), math.sin(ang)
         px, py = -uy, ux  # 垂直于箭头方向的单位向量
 
@@ -280,7 +342,7 @@ class RollingBall:
 
 def legend_marker_x(speed):
     """速度在刻度条上对应的横坐标。"""
-    t = max(0.0, min(1.0, speed / MAX_SPEED))
+    t = max(0.0, min(1.0, speed / SPEED_SCALE_MAX))
     return int(LEGEND_X + t * (LEGEND_BAR_W - 1))
 
 
@@ -295,6 +357,14 @@ def draw_legend(screen, small_font, speed):
                 (LEGEND_X - 26, LEGEND_Y - 4))
     screen.blit(small_font.render("快", True, LIGHT_GRAY),
                 (LEGEND_X + LEGEND_BAR_W + 6, LEGEND_Y - 4))
+
+    # 刻度范围
+    screen.blit(small_font.render("0", True, LIGHT_GRAY),
+                (LEGEND_X, LEGEND_Y + LEGEND_BAR_H + 4))
+    scale_text = small_font.render("%d" % int(SPEED_SCALE_MAX), True, LIGHT_GRAY)
+    screen.blit(scale_text,
+                (LEGEND_X + LEGEND_BAR_W - scale_text.get_width(),
+                 LEGEND_Y + LEGEND_BAR_H + 4))
 
     # 当前速度的竖杠
     mx = legend_marker_x(speed)
@@ -323,7 +393,8 @@ def main():
                 running = False
             elif event.type == pygame.KEYDOWN:
                 if event.key == pygame.K_SPACE:
-                    ball.boost()  # 加速 / 蓄力
+                    # 朝鼠标方向加速
+                    ball.boost(pygame.mouse.get_pos())
                 elif event.key == pygame.K_r:
                     ball.toggle_hold()  # 定住 / 释放全部蓄力
                 elif event.key == pygame.K_ESCAPE:
@@ -347,8 +418,9 @@ def main():
         if ball.held:
             speed_text = font.render(f"蓄力: {ball.hold_speed:.1f} px/s", True,
                                      HOLD_COLOR)
-            dir_text = font.render("状态: 定住（球变黄，方向锁着）", True,
-                                    HOLD_COLOR)
+            dir_text = font.render(
+                f"状态: 定住（{ball.hold_left():.1f} 秒后自动放开）", True,
+                HOLD_COLOR)
         else:
             speed_text = font.render(f"速度: {speed:.1f} px/s", True, GREEN)
             if speed > STOP_SPEED:
@@ -356,14 +428,19 @@ def main():
                 dir_text = font.render(f"方向: {name} ({deg:.0f}°)", True, WHITE)
             else:
                 dir_text = font.render("方向: 静止", True, LIGHT_GRAY)
-        hint_text = font.render("空格：加速（定住时只加力，不会弹出去）", True, GRAY)
+        hint_text = font.render("空格：朝鼠标方向加速（定住时只加力，不弹出去）",
+                                True, GRAY)
         reset_text = font.render("R：定住球（变黄）／再按一次释放全部蓄力", True,
                                  WHITE)
+        limit_text = font.render(
+            f"定住最多 {HOLD_MAX_TIME:.0f} 秒，越接近放开闪得越快，超时自动弹飞",
+            True, GRAY)
 
         screen.blit(speed_text, (20, 20))
         screen.blit(dir_text, (20, 55))
         screen.blit(hint_text, (20, 95))
         screen.blit(reset_text, (20, 130))
+        screen.blit(limit_text, (20, 165))
         draw_legend(screen, small_font, ball.stored_speed())
 
         pygame.display.update()

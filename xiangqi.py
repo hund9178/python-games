@@ -277,6 +277,23 @@ class Layout:
         self.f_save_title = max(24, int(h * 0.035))
         self.f_save_sub = max(16, int(h * 0.020))
 
+        # ---- 提示弹窗 ----
+        hw = int(min(560, w - 2 * 40))
+        hh = int(min(300, h - 2 * 40))
+        self.hint_box = pygame.Rect((w - hw) // 2, (h - hh) // 2, hw, hh)
+        self.hint_title_y = self.hint_box.y + pad_x + 26
+        self.hint_text_y = self.hint_title_y + 74
+        self.hint_sub_y = self.hint_text_y + 62
+        self.hint_btn_h = 52 if big else 46
+        self.hint_btn_w = 208
+        self.hint_btn = pygame.Rect(
+            self.hint_box.centerx - self.hint_btn_w // 2,
+            self.hint_box.bottom - pad_x - self.hint_btn_h,
+            self.hint_btn_w, self.hint_btn_h)
+        self.f_hint_title = max(24, int(h * 0.032))
+        self.f_hint_text = max(30, int(h * 0.055))
+        self.f_hint_sub = max(16, int(h * 0.021))
+
     def board_x(self, col):
         return self.board_x0 + col * self.cell
 
@@ -406,6 +423,9 @@ class XiangqiApp:
         self.ai_pending = False
         self.ai_avoid = None        # 悔棋后不想再走的一手
         self.hint_move = None
+        self.hint_page = False      # 是否正在「提示」弹窗里
+        self.hint_text = ''         # 提示的着法（中文记谱）
+        self.hint_calculating = False
         self.running = True
 
         # 棋谱面板
@@ -525,6 +545,9 @@ class XiangqiApp:
         self.notice = ''
         self.result = None
         self.hint_move = None
+        self.hint_page = False
+        self.hint_text = ''
+        self.hint_calculating = False
         self.ai = None
         self.ai_pending = False
         self.ai_avoid = None
@@ -549,6 +572,7 @@ class XiangqiApp:
         self.legal_targets = []
         self.last_move = None
         self.hint_move = None
+        self.hint_page = False
         self.status = '已悔棋'
         self.notice = ''
         self.ai = None
@@ -617,14 +641,26 @@ class XiangqiApp:
             self.ai = None
 
     def request_hint(self):
-        if self.result:
+        """算一步建议，弹到独立的提示窗口里。"""
+        if self.result or self.hint_calculating:
             return
-        self.status = '正在算提示…'
+        self.hint_calculating = True
+        self.hint_text = ''
+        self.hint_move = None
+        self.hint_page = True
 
         def work():
-            mv = best_move(self.state.copy(), 3, 1.5)
+            mv = None
+            text = ''
+            try:
+                mv = best_move(self.state.copy(), 3, 1.5)
+                if mv:
+                    text = move_notation(self.state, mv)
+            except Exception:
+                mv = None
             self.hint_move = mv
-            self.status = '提示：%s' % (move_notation(self.state, mv) if mv else '无')
+            self.hint_text = text
+            self.hint_calculating = False
         threading.Thread(target=work, daemon=True).start()
 
     # -- 输入 --------------------------------------------------------------
@@ -634,11 +670,18 @@ class XiangqiApp:
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_ESCAPE:
-                if self.save_page:
+                if self.hint_page:
+                    self.hint_page = False
+                elif self.save_page:
                     self.save_page = False
                     self.save_drag = False
                 else:
                     self.paused = not self.paused
+                return
+            if self.hint_page:
+                # 提示窗口开着的时候，其它键不管，H 可以直接关掉
+                if ev.key == pygame.K_h:
+                    self.hint_page = False
                 return
             if self.save_page:
                 # 读取页面：上下键翻存档列表，Home 回到最新
@@ -700,6 +743,11 @@ class XiangqiApp:
                 self.hint_move = None
 
     def on_left_click(self, pos):
+        if self.hint_page:
+            # 提示窗口：只有「知道了」按钮能点
+            if self.layout.hint_btn.collidepoint(pos):
+                self.hint_page = False
+            return
         if self.save_page:
             # 存档列表页面：只认这一页上的按钮和条目
             if self.layout.save_back_btn.collidepoint(pos):
@@ -1080,6 +1128,8 @@ class XiangqiApp:
             self.draw_pause_panel()
             if self.save_page:
                 self.draw_save_page()
+        if self.hint_page:
+            self.draw_hint_page()
         pygame.display.flip()
 
     def draw_font_warning(self):
@@ -1578,6 +1628,66 @@ class XiangqiApp:
         pygame.draw.rect(self.screen, C_BTN_LINE, rect, border_radius=10, width=2)
         f = self.fonts.get(L.f_btn2, bold=True)
         img = f.render('返 回', True, C_BUTTON_TEXT)
+        self.screen.blit(img, img.get_rect(center=rect.center))
+
+    def draw_hint_page(self):
+        """提示弹窗：单独一个面板，大字显示电脑建议的着法。"""
+        L = self.layout
+        veil = pygame.Surface((L.w, L.h), pygame.SRCALPHA)
+        veil.fill((18, 16, 14, 135))
+        self.screen.blit(veil, (0, 0))
+
+        box = L.hint_box
+        shadow = pygame.Surface((box.width + 28, box.height + 28), pygame.SRCALPHA)
+        pygame.draw.rect(shadow, (0, 0, 0, 80), shadow.get_rect(), border_radius=20)
+        self.screen.blit(shadow, (box.x - 14, box.y - 8))
+        pygame.draw.rect(self.screen, C_CARD, box, border_radius=18)
+        pygame.draw.rect(self.screen, C_CARD_LINE, box, border_radius=18, width=3)
+
+        f = self.fonts.get(L.f_hint_title, bold=True)
+        img = f.render('提 示', True, C_TEXT_DARK)
+        self.screen.blit(img, img.get_rect(center=(box.centerx, L.hint_title_y)))
+        line_y = L.hint_title_y + 24
+        pygame.draw.line(self.screen, C_CARD_LINE,
+                         (box.x + 24, line_y), (box.right - 24, line_y), 2)
+
+        if self.hint_calculating:
+            big = '正在算…'
+            sub = '稍等一下，马上就好'
+        elif self.hint_text:
+            big = self.hint_text
+            sub = '轮到%s · 这是电脑建议的一步' % (
+                '红方' if self.state.turn == RED else '黑方')
+        else:
+            big = '没有可走的棋'
+            sub = '这局已经下完了'
+
+        fb = self.fonts.get(L.f_hint_text, bold=True)
+        size = L.f_hint_text
+        bimg = fb.render(big, True, C_TEXT_DARK)
+        # 字太长就缩小，免得顶出面板
+        while size > 14 and bimg.get_width() > box.width - 60:
+            size -= 1
+            fb = self.fonts.get(size, bold=True)
+            bimg = fb.render(big, True, C_TEXT_DARK)
+        self.screen.blit(bimg, bimg.get_rect(center=(box.centerx, L.hint_text_y)))
+
+        fs = self.fonts.get(L.f_hint_sub)
+        simg = fs.render(sub, True, C_TEXT_DIM)
+        self.screen.blit(simg, simg.get_rect(center=(box.centerx, L.hint_sub_y)))
+
+        self.draw_hint_button()
+
+    def draw_hint_button(self):
+        """提示弹窗底部的「知道了」按钮。"""
+        L = self.layout
+        rect = L.hint_btn
+        hover = rect.collidepoint(pygame.mouse.get_pos())
+        pygame.draw.rect(self.screen, C_BTN_HOVER if hover else C_BTN,
+                         rect, border_radius=10)
+        pygame.draw.rect(self.screen, C_BTN_LINE, rect, border_radius=10, width=2)
+        f = self.fonts.get(L.f_btn2, bold=True)
+        img = f.render('知 道 了', True, C_BUTTON_TEXT)
         self.screen.blit(img, img.get_rect(center=rect.center))
 
     def draw_overlay(self):

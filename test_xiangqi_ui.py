@@ -142,6 +142,32 @@ while app.hint_move is None and time.time() - t0 < 10:
     time.sleep(0.05)
 check('提示功能给出着法', app.hint_move is not None, str(app.hint_move))
 
+# 提示单独一个弹窗，横幅上不再冒「提示：」这种小字
+check('提示弹出独立窗口', app.hint_page is True)
+check('提示窗口有着法文字', bool(app.hint_text), repr(app.hint_text))
+check('横幅不再显示提示小字', '提示' not in app.sub_text(), repr(app.sub_text()))
+check('提示窗口在屏幕内',
+      app.layout.hint_box.left >= 0 and app.layout.hint_box.right <= app.layout.w
+      and app.layout.hint_box.bottom <= app.layout.h, str(app.layout.hint_box))
+check('提示窗口有按钮', app.layout.hint_btn.width > 0)
+app.draw()
+pygame.image.save(app.screen, os.path.join(TMP, 'xq_hint.png'))
+check('提示窗口截图已生成', os.path.exists(os.path.join(TMP, 'xq_hint.png')))
+# 弹窗开着的时候点棋盘不会落子
+before = len(app.state.history)
+app.on_left_click((BX(1), BY(7)))
+check('提示窗口开着点棋盘不落子', len(app.state.history) == before)
+# 点「知道了」关掉
+app.on_left_click(app.layout.hint_btn.center)
+check('点知道了关掉提示窗口', app.hint_page is False)
+# Esc 也能关
+app.request_hint()
+check('再按提示又弹出窗口', app.hint_page is True)
+app.handle_event(pygame.event.Event(pygame.KEYDOWN, {'key': pygame.K_ESCAPE,
+                                                       'mod': 0, 'unicode': '',
+                                                       'scancode': 0}))
+check('Esc 关掉提示窗口', app.hint_page is False)
+
 # --- 横幅提示文案 --------------------------------------------------------
 check('横幅显示轮次', '你的回合' in app.turn_text() or '电脑回合' in app.turn_text(),
       app.turn_text())

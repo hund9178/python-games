@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#f2f2f2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>弹球 · 乐乐</title>
+<link rel="stylesheet" href="../shared/game.css">
+<style>
+  .stage { padding: 0; }
+  .stage canvas { width: 100%; height: 100%; border-radius: 0; box-shadow: none; background: #f4f4f4; }
+  .tip {
+    position: absolute;
+    left: 50%;
+    bottom: 8px;
+    transform: translateX(-50%);
+    font-size: 12.5px;
+    color: var(--dim);
+    background: rgba(247, 243, 234, .9);
+    border: 1px solid var(--card-line);
+    border-radius: 16px;
+    padding: 5px 12px;
+    white-space: nowrap;
+  }
+  /* 速度颜色条：用 HTML 画，字不会被画布缩放变小 */
+  .legend {
+    position: absolute;
+    right: 10px;
+    top: 10px;
+    width: 132px;
+    font-size: 11px;
+    color: var(--dim);
+    user-select: none;
+  }
+  .legend-head, .legend-scale {
+    display: flex;
+    justify-content: space-between;
+    line-height: 1.4;
+  }
+  .legend-bar {
+    position: relative;
+    height: 9px;
+    margin: 3px 0 2px;
+    border: 1px solid #b9b9b9;
+    border-radius: 3px;
+    background: linear-gradient(to right, rgb(150,240,160) 0%, rgb(255,170,50) 50%, rgb(150,15,15) 100%);
+  }
+  .legend-mark {
+    position: absolute;
+    top: -4px;
+    width: 4px;
+    height: 15px;
+    margin-left: -2px;
+    border-radius: 2px;
+    background: #1a1a1a;
+    box-shadow: 0 0 0 1px #fff;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="icon-btn" href="../index.html" style="text-decoration:none;line-height:42px;text-align:center;">‹</a>
+    <div class="title">弹 球</div>
+    <button class="icon-btn" id="btnSound" aria-label="音效">🔔</button>
+  </header>
+
+  <div class="status" id="status">速度 0</div>
+
+  <div class="stage" id="stage">
+    <canvas id="cv"></canvas>
+    <div class="legend" id="legend">
+      <div class="legend-head"><span>慢</span><span>快</span></div>
+      <div class="legend-bar"><div class="legend-mark" id="legendMark"></div></div>
+      <div class="legend-scale"><span>0</span><span>1600</span></div>
+    </div>
+    <div class="tip">按住画布蓄力，松手弹出去</div>
+  </div>
+
+  <nav class="toolbar cols-3">
+    <button class="btn blue" id="btnHold">定住球</button>
+    <button class="btn" id="btnPush">推一把</button>
+    <button class="btn" id="btnReset">重开</button>
+  </nav>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="ball.js"></script>
+</body>
+</html>

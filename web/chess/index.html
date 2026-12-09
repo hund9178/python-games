@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e7e1d3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+<title>中国象棋 · 乐乐</title>
+<link rel="stylesheet" href="chess.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <button class="icon-btn" id="btnMenu" aria-label="菜单">☰</button>
+    <div class="title">中国象棋</div>
+    <button class="icon-btn" id="btnSound" aria-label="音效">🔔</button>
+  </header>
+
+  <div class="status" id="status">红方走棋</div>
+  <div class="err-line" id="errLine" hidden></div>
+
+  <div class="board-wrap" id="boardWrap">
+    <canvas id="board"></canvas>
+    <div class="review-bar" id="reviewBar" hidden>
+      <button class="mini" id="btnPrev">◀</button>
+      <span id="reviewText">第 1 回合</span>
+      <button class="mini" id="btnNext">▶</button>
+      <button class="mini primary" id="btnExitReview">回到当前</button>
+    </div>
+  </div>
+
+  <section class="record" id="record">
+    <div class="record-head">
+      <span>棋谱</span>
+      <button class="mini" id="btnToggleRecord">收起</button>
+    </div>
+    <div class="record-body" id="recordBody"><div class="empty">还没有落子</div></div>
+  </section>
+
+  <nav class="toolbar cols-6">
+    <button class="btn" data-act="new">新局</button>
+    <button class="btn" data-act="undo">悔棋</button>
+    <button class="btn" data-act="hint">提示</button>
+    <button class="btn" data-act="level" id="btnLevel">难度</button>
+    <button class="btn" data-act="mode" id="btnMode">对战</button>
+    <button class="btn" data-act="save">存档</button>
+  </nav>
+</div>
+
+<!-- 菜单 -->
+<div class="overlay" id="menuOverlay" hidden>
+  <div class="panel">
+    <div class="panel-title">菜单</div>
+    <div class="panel-info" id="menuInfo"></div>
+    <div class="panel-grid">
+      <button class="pbtn" data-act="new">新 局</button>
+      <button class="pbtn" data-act="undo">悔 棋</button>
+      <button class="pbtn" data-act="hint">提 示</button>
+      <button class="pbtn" data-act="level">难 度</button>
+      <button class="pbtn" data-act="mode">对 战</button>
+      <button class="pbtn" data-act="sound">音 效</button>
+      <button class="pbtn" data-act="save">保存棋局</button>
+      <button class="pbtn" data-act="load">读取棋局</button>
+    </div>
+    <button class="pbtn wide primary" data-act="resume">继续对局</button>
+    <a class="pbtn wide" href="../index.html" style="text-align:center;line-height:48px;text-decoration:none;">回到首页</a>
+  </div>
+</div>
+
+<!-- 读取棋局 -->
+<div class="overlay" id="saveOverlay" hidden>
+  <div class="panel">
+    <div class="panel-title">读取棋局</div>
+    <div class="save-list" id="saveList"></div>
+    <button class="pbtn wide" data-act="closeSave">返 回</button>
+  </div>
+</div>
+
+<!-- 提示 -->
+<div class="overlay" id="hintOverlay" hidden>
+  <div class="panel">
+    <div class="panel-title">提 示</div>
+    <div class="hint-text" id="hintText">正在想…</div>
+    <div class="hint-sub" id="hintSub">红方这样走比较好</div>
+    <button class="pbtn wide primary" data-act="closeHint">知道了</button>
+  </div>
+</div>
+
+<!-- 结束 -->
+<div class="overlay" id="resultOverlay" hidden>
+  <div class="panel">
+    <div class="panel-title" id="resultTitle">对局结束</div>
+    <div class="result-text" id="resultText"></div>
+    <button class="pbtn wide primary" data-act="new">再来一局</button>
+    <button class="pbtn wide" data-act="closeResult">看看棋盘</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="../shared/xiangqi-rules.js"></script>
+<script src="chess.js"></script>
+</body>
+</html>

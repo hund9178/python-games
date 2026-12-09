@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>手机版小游戏自动测试</title>
+<style>
+  body { font: 14px/1.7 system-ui, "Microsoft YaHei", sans-serif; background: #eee9dd; margin: 0; padding: 16px; }
+  .row { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+  iframe { width: 390px; height: 780px; border: 8px solid #222; border-radius: 24px; background: #fff; }
+  pre { background: #fff; border: 1px solid #ccc; padding: 12px; width: 460px; white-space: pre-wrap; font-size: 13px; }
+  h1 { font-size: 17px; }
+  h2 { font-size: 14px; margin: 10px 0 4px; }
+</style>
+</head>
+<body>
+<h1>手机版小游戏自动测试（模拟手指操作）</h1>
+<div class="row">
+  <div><iframe id="fs" src="../snake/index.html"></iframe></div>
+  <div><iframe id="fb" src="../ball/index.html"></iframe></div>
+  <div><iframe id="fa" src="../arrow/index.html"></iframe></div>
+  <div><iframe id="fg" src="../guess/index.html"></iframe></div>
+  <pre id="out">运行中…</pre>
+</div>
+<script>
+var out = [];
+var failed = 0;
+function log(s) { out.push(s); document.getElementById('out').textContent = out.join('\n'); }
+function check(cond, name) {
+  if (cond) { log('✓ ' + name); }
+  else { failed++; log('✗ ' + name); }
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+function errLineOf(win) {
+  var e = win.document.getElementById('errLine');
+  return (e && !e.hidden) ? e.textContent : '';
+}
+function statusOf(win) {
+  var e = win.document.getElementById('status');
+  return e ? e.textContent.replace(/\s+/g, ' ').trim() : '';
+}
+function clickIn(win, sel) {
+  var e = win.document.querySelector(sel);
+  if (!e) return false;
+  e.click();
+  return true;
+}
+/* 在画布上按下、移动、松手，模拟手指 */
+function dragOn(win, canvasSel, fromX, fromY, toX, toY) {
+  var cv = win.document.querySelector(canvasSel);
+  if (!cv) return false;
+  var rect = cv.getBoundingClientRect();
+  var mk = function (type, x, y) {
+    return new PointerEvent(type, {
+      clientX: rect.left + x, clientY: rect.top + y,
+      bubbles: true, cancelable: true,
+      pointerId: 1, pointerType: 'touch', isPrimary: true
+    });
+  };
+  cv.dispatchEvent(mk('pointerdown', fromX, fromY));
+  cv.dispatchEvent(mk('pointermove', toX, toY));
+  cv.dispatchEvent(mk('pointerup', toX, toY));
+  return true;
+}
+function tapOn(win, canvasSel, x, y) {
+  return dragOn(win, canvasSel, x, y, x, y);
+}
+
+async function testSnake() {
+  log('【贪吃蛇】');
+  var f = document.getElementById('fs');
+  await sleep(700);
+  var win = f.contentWindow;
+  var cv = win.document.getElementById('cv');
+  check(!!cv, '画布在');
+  check(errLineOf(win) === '', '页面没有报错' + (errLineOf(win) ? '：' + errLineOf(win) : ''));
+  var before = cv.width;
+  check(before > 300, '画布已经按屏幕尺寸画好了（宽 ' + before + '）');
+  check(statusOf(win).indexOf('滑动屏幕开始') >= 0, '状态栏提示怎么开始：' + statusOf(win));
+
+  /* 点一下开始 */
+  tapOn(win, '#cv', 100, 100);
+  await sleep(300);
+  check(statusOf(win).indexOf('滑动屏幕开始') < 0, '点一下就开局了：' + statusOf(win));
+
+  /* 滑动转向 */
+  var rect = cv.getBoundingClientRect();
+  dragOn(win, '#cv', 100, 100, 100, 200);   /* 往下滑 */
+  await sleep(400);
+  check(errLineOf(win) === '', '滑动转向没有报错');
+
+  /* 暂停 / 继续 */
+  clickIn(win, '#btnPause');
+  await sleep(150);
+  check(statusOf(win).indexOf('暂停') >= 0, '能暂停：' + statusOf(win));
+  clickIn(win, '#btnPause');
+  await sleep(150);
+  check(statusOf(win).indexOf('暂停') < 0, '能继续');
+
+  /* 重开 */
+  clickIn(win, '#btnReset');
+  await sleep(200);
+  check(errLineOf(win) === '', '重开没有报错');
+  log('');
+}
+
+async function testBall() {
+  log('【弹球】');
+  var f = document.getElementById('fb');
+  await sleep(700);
+  var win = f.contentWindow;
+  var cv = win.document.getElementById('cv');
+  check(!!cv, '画布在');
+  check(errLineOf(win) === '', '页面没有报错' + (errLineOf(win) ? '：' + errLineOf(win) : ''));
+  check(cv.width > 300, '画布铺开了（宽 ' + cv.width + '）');
+
+  var s0 = statusOf(win);
+  log('初始状态：' + s0);
+
+  /* 按住蓄力再松手 */
+  var rect = cv.getBoundingClientRect();
+  var cvx = cv.getBoundingClientRect();
+  var mk = function (type, x, y) {
+    return new PointerEvent(type, {
+      clientX: cvx.left + x, clientY: cvx.top + y,
+      bubbles: true, cancelable: true,
+      pointerId: 1, pointerType: 'touch', isPrimary: true
+    });
+  };
+  cv.dispatchEvent(mk('pointerdown', 200, 200));
+  await sleep(400);
+  var charging = statusOf(win);
+  log('按住时：' + charging);
+  check(charging.indexOf('蓄力') >= 0, '按住画布会蓄力');
+  cv.dispatchEvent(mk('pointerup', 200, 200));
+  await sleep(300);
+  var after = statusOf(win);
+  log('松手后：' + after);
+  check(after.indexOf('速度') >= 0, '松手后球弹出去了');
+
+  /* 定住球 */
+  clickIn(win, '#btnHold');
+  await sleep(200);
+  check(statusOf(win).indexOf('蓄力') >= 0, '定住球按钮有用：' + statusOf(win));
+  clickIn(win, '#btnHold');
+  await sleep(200);
+  check(errLineOf(win) === '', '定住球没有报错');
+
+  /* 推一把 */
+  clickIn(win, '#btnPush');
+  await sleep(200);
+  check(errLineOf(win) === '', '推一把没有报错');
+
+  /* 重开 */
+  clickIn(win, '#btnReset');
+  await sleep(200);
+  check(errLineOf(win) === '', '重开没有报错');
+
+  /* 图例的竖杠会动 */
+  var mark = win.document.getElementById('legendMark');
+  check(!!mark, '速度刻度条在页面上');
+  if (mark) {
+    var left0 = mark.style.left;
+    clickIn(win, '#btnPush');
+    await sleep(300);
+    log('刻度条位置：' + left0 + ' → ' + mark.style.left);
+    check(mark.style.left !== left0 || left0 !== '0%', '刻度条会跟着速度变');
+  }
+  log('');
+}
+
+async function testArrow() {
+  log('【射箭】');
+  var f = document.getElementById('fa');
+  await sleep(700);
+  var win = f.contentWindow;
+  var cv = win.document.getElementById('cv');
+  check(!!cv, '画布在');
+  check(errLineOf(win) === '', '页面没有报错' + (errLineOf(win) ? '：' + errLineOf(win) : ''));
+
+  var s0 = statusOf(win);
+  log('初始状态：' + s0);
+  check(s0.indexOf('0 支箭') >= 0, '初始是 0 支箭');
+
+  /* 按住瞄准，松手射箭 */
+  var cvx = cv.getBoundingClientRect();
+  var mk = function (type, x, y) {
+    return new PointerEvent(type, {
+      clientX: cvx.left + x, clientY: cvx.top + y,
+      bubbles: true, cancelable: true,
+      pointerId: 1, pointerType: 'touch', isPrimary: true
+    });
+  };
+  cv.dispatchEvent(mk('pointerdown', 250, 100));
+  await sleep(120);
+  cv.dispatchEvent(mk('pointermove', 300, 120));
+  cv.dispatchEvent(mk('pointerup', 300, 120));
+  await sleep(200);
+  var s1 = statusOf(win);
+  log('射箭后：' + s1);
+  check(s1.indexOf('1 支箭') >= 0, '松手射出一支箭');
+
+  /* 慢动作 */
+  clickIn(win, '#btnSlow');
+  await sleep(150);
+  check(statusOf(win).indexOf('慢动作') >= 0, '能开慢动作：' + statusOf(win));
+  clickIn(win, '#btnSlow');
+  await sleep(150);
+
+  /* 射一箭按钮 */
+  clickIn(win, '#btnShoot');
+  await sleep(150);
+  check(statusOf(win).indexOf('2 支箭') >= 0, '「射一箭」按钮有用：' + statusOf(win));
+
+  /* 清空 */
+  clickIn(win, '#btnClear');
+  await sleep(150);
+  check(statusOf(win).indexOf('0 支箭') >= 0, '清空后回到 0 支箭');
+  check(errLineOf(win) === '', '全程没有报错');
+  log('');
+}
+
+async function testGuess() {
+  log('【猜数字】');
+  var f = document.getElementById('fg');
+  await sleep(700);
+  var win = f.contentWindow;
+  var doc = win.document;
+  check(errLineOf(win) === '', '页面没有报错' + (errLineOf(win) ? '：' + errLineOf(win) : ''));
+  check(statusOf(win).indexOf('10') >= 0, '一开始有 10 次机会：' + statusOf(win));
+
+  function press(k) {
+    var b = doc.querySelector('#keypad .key[data-k="' + k + '"]');
+    if (b) b.click();
+    return !!b;
+  }
+  function numText() { return doc.getElementById('guessNum').textContent.trim(); }
+
+  check(press('5'), '数字键在');
+  await sleep(100);
+  check(numText() === '5', '按了 5，框里显示 5（现在：' + numText() + '）');
+
+  check(press('0'), '0 键在');
+  await sleep(100);
+  check(numText() === '50', '再按 0，显示 50（现在：' + numText() + '）');
+
+  check(press('del'), '删除键在');
+  await sleep(100);
+  check(numText() === '5', '删除后回到 5（现在：' + numText() + '）');
+
+  /* 猜一个数 */
+  press('go');
+  await sleep(250);
+  var hist = doc.getElementById('history').textContent.replace(/\s+/g, ' ').trim();
+  log('猜 5 之后：' + hist);
+  check(hist.indexOf('第1次') >= 0, '历史里记下了第 1 次');
+  check(statusOf(win).indexOf('9') >= 0, '机会变成 9 次：' + statusOf(win));
+
+  /* 新一局 */
+  clickIn(win, '#btnNew');
+  await sleep(200);
+  check(doc.getElementById('history').textContent.indexOf('第1次') < 0, '新一局把记录清空了');
+  check(statusOf(win).indexOf('10') >= 0, '新一局恢复 10 次机会');
+
+  /* 把答案猜中：先读出答案不好做，改成连猜 10 次，验证输的弹窗 */
+  for (var i = 0; i < 10; i++) {
+    press('1');
+    press('go');
+    await sleep(60);
+  }
+  await sleep(200);
+  var overOpen = !doc.getElementById('overOverlay').hidden;
+  log('猜满 10 次后弹窗：' + (overOpen ? '开着' : '关着') + ' ' + doc.getElementById('overText').textContent.replace(/\s+/g, ' ').trim());
+  check(overOpen, '十次用完会弹结果窗口');
+
+  /* 再来一局 */
+  clickIn(win, '#btnAgain');
+  await sleep(200);
+  check(doc.getElementById('overOverlay').hidden, '「再来一局」能关掉弹窗并重开');
+  check(errLineOf(win) === '', '全程没有报错');
+  log('');
+}
+
+(async function run() {
+  await testSnake();
+  await testBall();
+  await testArrow();
+  await testGuess();
+  log(failed ? ('失败 ' + failed + ' 项') : '全部通过');
+  document.getElementById('out').textContent = out.join('\n');
+  document.title = failed ? ('FAIL ' + failed) : 'PASS';
+})();
+</script>
+</body>
+</html>

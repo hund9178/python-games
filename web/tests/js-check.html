@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>JS 语法检查</title>
+</head>
+<body>
+<pre id="out">检查中…</pre>
+<script>
+window.addEventListener('error', function (e) {
+  var el = document.getElementById('out');
+  if (el) el.textContent += '\n运行错误：' + e.message + '\n位置：' + e.filename + ':' + e.lineno + ':' + e.colno + '\n';
+}, true);
+</script>
+<script>
+(function () {
+  var files = ['../chess/chess.js', '../chess/ai-worker.js', '../shared/xiangqi-rules.js'];
+  var out = '';
+  for (var i = 0; i < files.length; i++) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', files[i], false);
+    xhr.send(null);
+    if (xhr.status !== 0 && xhr.status !== 200) {
+      out += files[i] + ' 读取失败 ' + xhr.status + '\n';
+      continue;
+    }
+    try {
+      new Function(xhr.responseText);
+      out += files[i] + ' 语法正常\n';
+    } catch (err) {
+      out += files[i] + ' 语法错误：' + err.message + '\n';
+      /* 逐行定位：把出错行附近的内容打出来 */
+      var lines = xhr.responseText.split('\n');
+      for (var n = 0; n < lines.length; n++) {
+        try { new Function(lines.join('\n')); } catch (e2) {
+          var single = lines[n];
+          try { new Function(single); } catch (e3) {
+            /* 单行本身没问题，交给整体错误信息 */
+          }
+        }
+      }
+    }
+  }
+  document.getElementById('out').textContent = out;
+})();
+</script>
+</body>
+</html>

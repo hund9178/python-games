@@ -1,0 +1,259 @@
+/* -*- coding: utf-8 -*-
+ * 网页版游戏的公共样式
+ * ========================
+ * 顶栏、状态条、底部按钮、弹窗这些各游戏都一样，放在一起共用。
+ * 单独一个游戏再在自己的 css 里加自己的样式。
+ */
+
+:root {
+  --paper: #e7e1d3;
+  --card: #f7f3ea;
+  --card-line: #d0c7b6;
+  --card-soft: #fcfaf4;
+  --ink: #2e2822;
+  --dim: #746c60;
+  --blue: #3a6288;
+  --blue-hover: #4c7aa6;
+  --green: #687250;
+  --red: #a23630;
+  --hl: #ffc020;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: system-ui, -apple-system, "PingFang SC", "Hiragino Sans GB",
+               "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+.app {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right)
+           env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+
+/* ---------------- 顶栏 ---------------- */
+.topbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+}
+
+.topbar .title {
+  flex: 1;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 2px;
+}
+
+.icon-btn {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  border: 1px solid var(--card-line);
+  background: var(--card);
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.icon-btn:active { background: #ebe5d7; }
+
+/* ---------------- 状态条 ---------------- */
+.status {
+  flex: 0 0 auto;
+  margin: 0 10px 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  font-size: 15px;
+  text-align: center;
+  color: var(--ink);
+}
+
+.status .dim { color: var(--dim); font-size: 13px; margin-left: 6px; }
+
+/* 出错时显示的一行提示 */
+.err-line {
+  flex: 0 0 auto;
+  margin: 0 10px 6px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f6dedb;
+  border: 1px solid #d9a29c;
+  color: #8c2f28;
+  font-size: 13px;
+}
+
+.err-line[hidden] { display: none; }
+
+/* ---------------- 游戏画面 ---------------- */
+.stage {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.stage canvas {
+  display: block;
+  touch-action: none;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(70, 50, 25, .2);
+}
+
+/* ---------------- 底部按钮 ---------------- */
+.toolbar {
+  flex: 0 0 auto;
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  background: var(--card);
+  border-top: 1px solid var(--card-line);
+}
+
+.toolbar.cols-2 { grid-template-columns: repeat(2, 1fr); }
+.toolbar.cols-3 { grid-template-columns: repeat(3, 1fr); }
+.toolbar.cols-4 { grid-template-columns: repeat(4, 1fr); }
+.toolbar.cols-6 { grid-template-columns: repeat(6, 1fr); }
+
+.btn {
+  min-height: 46px;
+  border-radius: 10px;
+  border: 1px solid var(--card-line);
+  background: var(--card-soft);
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 0 2px;
+}
+
+.btn:active { background: #e6dfcd; }
+.btn:disabled { opacity: .45; }
+.btn.blue { background: var(--blue); border-color: transparent; color: #fff; }
+.btn.blue:active { background: var(--blue-hover); }
+.btn.green { background: var(--green); border-color: transparent; color: #fff; }
+.btn.danger { background: var(--red); border-color: transparent; color: #fff; }
+
+/* ---------------- 弹窗 ---------------- */
+.overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  background: rgba(30, 25, 18, .48);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.overlay[hidden] { display: none; }
+
+.panel {
+  width: 100%;
+  max-width: 420px;
+  max-height: 88vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  border-radius: 14px;
+  padding: 16px;
+  box-shadow: 0 10px 30px rgba(40, 28, 12, .3);
+}
+
+.panel-title {
+  text-align: center;
+  font-size: 17px;
+  font-weight: 700;
+  margin-bottom: 12px;
+}
+
+.panel-info {
+  font-size: 13px;
+  color: var(--dim);
+  text-align: center;
+  margin-bottom: 10px;
+  line-height: 1.8;
+}
+
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+.pbtn {
+  min-height: 48px;
+  border-radius: 10px;
+  border: 1px solid var(--card-line);
+  background: var(--card-soft);
+  color: var(--ink);
+  font-size: 15px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.pbtn:active { background: #e6dfcd; }
+.pbtn.wide { width: 100%; margin-top: 8px; }
+.pbtn.primary { background: var(--blue); border-color: transparent; color: #fff; }
+.pbtn.danger { background: var(--red); border-color: transparent; color: #fff; }
+
+.result-text {
+  text-align: center;
+  font-size: 16px;
+  line-height: 1.8;
+  padding-bottom: 6px;
+}
+
+/* 提示条 */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(84px + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  background: rgba(46, 40, 34, .93);
+  color: #fff;
+  font-size: 14px;
+  padding: 9px 16px;
+  border-radius: 20px;
+  z-index: 30;
+  opacity: 0;
+  transition: opacity .2s;
+  pointer-events: none;
+  max-width: 90vw;
+  text-align: center;
+}
+
+.toast.show { opacity: 1; }
+
+/* 屏幕宽一点（平板 / 电脑）时按钮不要拉太开 */
+@media (min-width: 620px) {
+  .toolbar.cols-4, .toolbar.cols-6 { justify-content: center; }
+  .toolbar.cols-4 { grid-template-columns: repeat(4, minmax(0, 140px)); }
+  .toolbar.cols-6 { grid-template-columns: repeat(6, minmax(0, 110px)); }
+}

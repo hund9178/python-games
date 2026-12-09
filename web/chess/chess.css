@@ -1,0 +1,189 @@
+/* -*- coding: utf-8 -*-
+ * 手机端中国象棋 · 自己的样式
+ * 顶栏、状态条、按钮、弹窗这些通用部分在 ../shared/game.css 里。
+ */
+
+@import url("../shared/game.css");
+
+.status .turn-red { color: #ac1c1e; font-weight: 700; }
+.status .turn-black { color: #1e1e26; font-weight: 700; }
+
+/* ---------------- 棋盘 ---------------- */
+.board-wrap {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  padding: 2px;
+}
+
+#board {
+  display: block;
+  touch-action: none;
+  border-radius: 10px;
+  box-shadow: 0 4px 14px rgba(70, 50, 25, .25);
+}
+
+.review-bar {
+  position: absolute;
+  left: 50%;
+  bottom: 6px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  border-radius: 24px;
+  background: rgba(46, 40, 34, .92);
+  color: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.review-bar[hidden] { display: none; }
+
+.review-bar .mini {
+  border: none;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, .16);
+  color: #fff;
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.review-bar .mini.primary { background: var(--blue); }
+
+/* ---------------- 棋谱 ---------------- */
+.record {
+  flex: 0 0 auto;
+  margin: 6px 10px;
+  border-radius: 10px;
+  background: var(--card);
+  border: 1px solid var(--card-line);
+  overflow: hidden;
+}
+
+.record-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--card-line);
+  font-size: 14px;
+  color: var(--dim);
+}
+
+.record-head .mini {
+  border: 1px solid var(--card-line);
+  background: var(--card-soft);
+  color: var(--dim);
+  border-radius: 14px;
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.record-body {
+  max-height: 24vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 6px 8px;
+}
+
+.record.collapsed .record-body { display: none; }
+.record.collapsed .record-head { border-bottom: none; }
+
+.rec-row {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 4px 6px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.rec-row:hover { background: #ece5d5; }
+.rec-row.on { background: #dfe9f5; }
+.rec-no { color: var(--dim); min-width: 30px; font-size: 12px; }
+.rec-move { min-width: 84px; }
+.rec-move.red { color: #ac1c1e; }
+.rec-move.black { color: #1e1e26; }
+
+.record .empty {
+  color: var(--dim);
+  font-size: 13px;
+  padding: 6px;
+  text-align: center;
+}
+
+/* ---------------- 存档列表 ---------------- */
+.save-list {
+  max-height: 52vh;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.save-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--card-line);
+  background: var(--card-soft);
+  margin-bottom: 8px;
+}
+
+.save-item.newest { background: #edf4e6; }
+
+.save-main { flex: 1; min-width: 0; }
+.save-name { font-size: 15px; }
+.save-sub { font-size: 12px; color: var(--dim); margin-top: 2px; }
+
+.badge {
+  font-size: 11px;
+  border-radius: 20px;
+  padding: 2px 8px;
+  background: #e3ecf6;
+  color: #2f5375;
+  white-space: nowrap;
+}
+
+.badge.new { background: #dcebcf; color: #3f5c2c; }
+
+.save-del {
+  border: 1px solid var(--card-line);
+  background: #fff;
+  color: var(--dim);
+  border-radius: 8px;
+  min-height: 34px;
+  padding: 0 10px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* ---------------- 提示 / 结果 ---------------- */
+.hint-text {
+  text-align: center;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding: 10px 0 4px;
+  color: var(--ink);
+}
+
+.hint-sub {
+  text-align: center;
+  font-size: 13px;
+  color: var(--dim);
+  margin-bottom: 6px;
+}
+
+@media (max-height: 620px) {
+  .record-body { max-height: 18vh; }
+}

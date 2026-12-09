@@ -17,6 +17,13 @@
 | 🏹 **射箭** | `Arrow.py` | 鼠标控制弓箭手瞄准，空格键射箭射靶。 |
 | 🔢 **猜数字** | `1.py` | 控制台版猜数字游戏，1~100，十次机会。 |
 
+## 手机网页版
+
+五个游戏都有手机网页版，放在 `web/` 目录里。用手机浏览器打开就能玩，
+不用装软件、不用打包，操作全部改成手指点击和滑动。存档存在手机浏览器本地。
+
+[详细说明](docs/web.md)
+
 ## 运行
 
 先装好 Python 3.10 以上，再装依赖：
@@ -85,12 +92,14 @@ Python/
 ├── fonts/                随包携带的中文字体子集（Noto Sans SC，OFL 协议）
 ├── tools/build_font.py   重新生成字体子集的脚本
 ├── tools/build_icon.py   重新生成 exe 图标（xiangqi.ico）的脚本
+├── tools/gen_engine_cases.py  生成象棋引擎对拍数据（web/tests/cases.js）
 ├── test_xiangqi_rules.py 象棋规则引擎测试（72 项）
 ├── test_xiangqi_ui.py    象棋界面交互测试（132 项）
 ├── test_uifont.py        中文字体测试（模拟缺字体电脑）
 ├── test_ball.py          弹球物理与速度箭头测试
 ├── snake.py / ball.py / Arrow.py / 1.py    其它小游戏
 ├── *.spec                PyInstaller 打包配置
+├── web/                  手机网页版（详见 docs/web.md）
 └── docs/xiangqi.md       象棋详细说明
 ```
 

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#e7e1d3">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>猜数字 · 乐乐</title>
+<link rel="stylesheet" href="../shared/game.css">
+<style>
+  .stage { display: block; padding: 8px 10px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .guess-box {
+    background: var(--card);
+    border: 1px solid var(--card-line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 8px;
+  }
+  .guess-num {
+    font-size: 34px;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 2px;
+    min-height: 44px;
+    font-variant-numeric: tabular-nums;
+  }
+  .guess-num.placeholder { color: #c3bbaa; }
+  .history { margin-top: 10px; max-height: 34vh; overflow-y: auto; }
+  .h-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 2px;
+    border-bottom: 1px dashed var(--card-line);
+    font-size: 14px;
+  }
+  .h-row:last-child { border-bottom: none; }
+  .h-no { width: 22px; color: var(--dim); font-size: 12px; }
+  .h-val { width: 46px; font-weight: 700; }
+  .h-tag { flex: 1; }
+  .h-tag.hi { color: var(--blue); }
+  .h-tag.lo { color: var(--green); }
+  .h-tag.hit { color: var(--red); font-weight: 700; }
+  .keypad {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 7px;
+    margin-top: 8px;
+  }
+  .key {
+    min-height: 52px;
+    border-radius: 10px;
+    border: 1px solid var(--card-line);
+    background: var(--card-soft);
+    color: var(--ink);
+    font-size: 21px;
+    font-weight: 700;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  .key:active { background: #e6dfcd; }
+  .key.wide { grid-column: span 1; font-size: 17px; }
+  .key.go { background: var(--blue); border-color: transparent; color: #fff; font-size: 17px; }
+  .key.go:active { background: var(--blue-hover); }
+  .key.del { background: #ece5d6; }
+  .empty { color: var(--dim); font-size: 13px; text-align: center; padding: 8px 0; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a class="icon-btn" href="../index.html" style="text-decoration:none;line-height:42px;text-align:center;">‹</a>
+    <div class="title">猜 数 字</div>
+    <button class="icon-btn" id="btnSound" aria-label="音效">🔔</button>
+  </header>
+
+  <div class="status" id="status">还剩 10 次机会</div>
+
+  <div class="stage" id="stage">
+    <div class="guess-box">
+      <div class="guess-num placeholder" id="guessNum">输入你的猜测</div>
+      <div class="history" id="history">
+        <div class="empty" id="emptyHint">还没有猜过，数字在 1 到 100 之间</div>
+      </div>
+    </div>
+
+    <div class="keypad" id="keypad">
+      <button class="key" data-k="1">1</button>
+      <button class="key" data-k="2">2</button>
+      <button class="key" data-k="3">3</button>
+      <button class="key" data-k="4">4</button>
+      <button class="key" data-k="5">5</button>
+      <button class="key" data-k="6">6</button>
+      <button class="key" data-k="7">7</button>
+      <button class="key" data-k="8">8</button>
+      <button class="key" data-k="9">9</button>
+      <button class="key wide del" data-k="del">删除</button>
+      <button class="key" data-k="0">0</button>
+      <button class="key go" data-k="go">猜</button>
+    </div>
+  </div>
+
+  <nav class="toolbar cols-2">
+    <button class="btn blue" id="btnNew">新一局</button>
+    <button class="btn" id="btnClear">清空输入</button>
+  </nav>
+</div>
+
+<div class="overlay" id="overOverlay" hidden>
+  <div class="panel">
+    <div class="panel-title" id="overTitle">游戏结束</div>
+    <div class="result-text" id="overText"></div>
+    <button class="pbtn wide primary" id="btnAgain">再来一局</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="guess.js"></script>
+</body>
+</html>

@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>象棋网页版自动测试</title>
+<style>
+  body { font: 14px/1.7 system-ui, "Microsoft YaHei", sans-serif; background: #eee9dd; margin: 0; padding: 16px; }
+  .row { display: flex; gap: 16px; align-items: flex-start; }
+  iframe { width: 390px; height: 780px; border: 8px solid #222; border-radius: 24px; background: #fff; }
+  pre { background: #fff; border: 1px solid #ccc; padding: 12px; width: 460px; white-space: pre-wrap; font-size: 13px; }
+  h1 { font-size: 17px; }
+</style>
+</head>
+<body>
+<h1>象棋网页版自动测试（模拟手指操作）</h1>
+<div class="row">
+  <div><iframe id="f" src="../chess/index.html"></iframe></div>
+  <pre id="out">运行中…</pre>
+</div>
+<script>
+var out = [];
+var failed = 0;
+function log(s) { out.push(s); document.getElementById('out').textContent = out.join('\n'); }
+function check(cond, name) {
+  if (cond) { log('✓ ' + name); }
+  else { failed++; log('✗ ' + name); }
+}
+function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+var frame, doc, canvas;
+
+function cellPoint(r, c) {
+  var rect = canvas.getBoundingClientRect();
+  var cell = rect.width / 9;
+  return { x: rect.left + cell * 0.5 + c * cell, y: rect.top + cell * 0.5 + r * cell };
+}
+
+function tap(r, c) {
+  var p = cellPoint(r, c);
+  var opts = { clientX: p.x, clientY: p.y, bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', isPrimary: true };
+  canvas.dispatchEvent(new PointerEvent('pointerdown', opts));
+  canvas.dispatchEvent(new PointerEvent('pointerup', opts));
+}
+
+function recordText() {
+  return doc.getElementById('recordBody').textContent.replace(/\s+/g, ' ').trim();
+}
+function statusText() {
+  return doc.getElementById('status').textContent.replace(/\s+/g, ' ').trim();
+}
+function errLine() {
+  var e = doc.getElementById('errLine');
+  return (e && !e.hidden) ? e.textContent : '';
+}
+function clickSel(sel) {
+  var e = doc.querySelector(sel);
+  if (!e) return false;
+  e.click();
+  return true;
+}
+
+(async function run() {
+  await sleep(600);
+  frame = document.getElementById('f');
+  doc = frame.contentDocument;
+  canvas = doc.getElementById('board');
+  if (!canvas) { log('✗ 页面里没有棋盘'); document.getElementById('out').textContent = out.join('\n'); return; }
+
+  /* 新局会弹确认框，先把它换成自动同意，免得卡住 */
+  var win = frame.contentWindow;
+  win.confirm = function () { return true; };
+  /* 存档从干净状态开始 */
+  try { win.localStorage.removeItem('xq-web-saves-v1'); } catch (e) {}
+
+  log('初始状态：' + statusText());
+  check(errLine() === '', '页面没有报错');
+
+  /* 1. 点红炮 (7,1)，应该出现可选目标 */
+  tap(7, 1);
+  await sleep(100);
+  check(errLine() === '', '选中棋子后没有报错');
+
+  /* 2. 点 (7,4) 落子：红方最左的炮是「炮八」，走成「炮八平五」 */
+  tap(7, 4);
+  await sleep(200);
+  var rec = recordText();
+  check(rec.indexOf('炮八平五') >= 0, '红炮走了一步，棋谱里有「炮八平五」（现在：' + rec + '）');
+
+  /* 3. AI 应手 */
+  await sleep(2500);
+  rec = recordText();
+  log('AI 应手后棋谱：' + rec);
+  check(rec.indexOf('炮八平五') >= 0 && rec.replace(/\s/g, '').length > 8, 'AI 已经应了一步');
+
+  /* 4. 悔棋 */
+  clickSel('[data-act="undo"]');
+  await sleep(300);
+  log('悔棋后棋谱：' + recordText());
+  check(recordText().indexOf('炮八平五') < 0, '悔棋把棋退回去了');
+
+  /* 5. 提示 */
+  clickSel('[data-act="hint"]');
+  await sleep(2500);
+  var hint = doc.getElementById('hintText').textContent;
+  var hintOpen = !doc.getElementById('hintOverlay').hidden;
+  log('提示：' + hint + '（弹窗' + (hintOpen ? '开着' : '关着') + '）');
+  check(hintOpen && hint.length > 0, '提示弹窗有内容');
+  clickSel('[data-act="closeHint"]');
+  await sleep(100);
+  check(doc.getElementById('hintOverlay').hidden, '提示弹窗能关掉');
+
+  /* 6. 存档 */
+  tap(7, 1); await sleep(80);
+  tap(7, 4); await sleep(200);
+  clickSel('[data-act="save"]');
+  await sleep(300);
+  var saved = JSON.parse(doc.defaultView.localStorage.getItem('xq-web-saves-v1') || '[]');
+  check(saved.length === 1, '棋局存进了本地存储（现在 ' + saved.length + ' 局）');
+
+  /* 7. 新局后读档 */
+  clickSel('[data-act="new"]');
+  await sleep(200);
+  check(recordText().indexOf('炮八平五') < 0, '新局把棋谱清空了');
+
+  clickSel('[data-act="load"]');
+  await sleep(300);
+  check(!doc.getElementById('saveOverlay').hidden, '读取棋局的页面打开了');
+  var first = doc.querySelector('#saveList .save-item');
+  check(!!first, '存档列表里有棋局');
+  if (first) {
+    first.click();
+    await sleep(400);
+    rec = recordText();
+    log('读档后棋谱：' + rec);
+    check(rec.indexOf('炮八平五') >= 0, '读档后棋谱回来了');
+  }
+
+  /* 8. 菜单 */
+  clickSel('#btnMenu');
+  await sleep(200);
+  check(!doc.getElementById('menuOverlay').hidden, '菜单能打开');
+  log('菜单信息：' + doc.getElementById('menuInfo').textContent.replace(/\s+/g, ' ').trim());
+  clickSel('[data-act="resume"]');
+  await sleep(150);
+  check(doc.getElementById('menuOverlay').hidden, '菜单能关掉');
+
+  /* 9. 双人模式 */
+  clickSel('#btnMode');
+  await sleep(150);
+  log('切到双人后状态：' + statusText());
+  check(statusText().indexOf('双人') >= 0, '能切到双人模式');
+
+  /* 10. 棋谱回看 */
+  var row = doc.querySelector('#recordBody .rec-row');
+  if (row) {
+    row.click();
+    await sleep(200);
+    check(!doc.getElementById('reviewBar').hidden, '点棋谱能回看');
+    clickSel('#btnExitReview');
+    await sleep(150);
+    check(doc.getElementById('reviewBar').hidden, '能退出回看');
+  }
+
+  log('');
+  log(failed ? ('失败 ' + failed + ' 项') : '全部通过');
+  document.getElementById('out').textContent = out.join('\n');
+  document.title = failed ? ('FAIL ' + failed) : 'PASS';
+})();
+</script>
+</body>
+</html>

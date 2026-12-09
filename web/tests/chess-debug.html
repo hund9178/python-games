@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>象棋页面调试</title>
+</head>
+<body>
+<pre id="out">…</pre>
+<script>
+window.addEventListener('error', function (e) {
+  document.getElementById('out').textContent += '\n错误：' + e.message +
+      '\n位置：' + e.filename + ':' + e.lineno + ':' + e.colno + '\n';
+}, true);
+</script>
+<script src="../shared/xiangqi-rules.js"></script>
+<script src="../chess/chess.js"></script>
+<script>
+document.getElementById('out').textContent +=
+    '\n脚本跑完：' + (window.__CHESS_LOADED__ === true) +
+    '\n引擎在不在：' + (typeof window.XQ) +
+    '\n状态元素：' + (document.getElementById('status') ? document.getElementById('status').textContent : '没有');
+</script>
+</body>
+</html>

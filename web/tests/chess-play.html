@@ -110,6 +110,15 @@ function clickSel(sel) {
   await sleep(100);
   check(doc.getElementById('hintOverlay').hidden, '提示弹窗能关掉');
 
+  /* 5.1 AI 还在想的时候悔棋，AI 那一步不能落到退回去的局面上 */
+  tap(7, 1); await sleep(80);
+  tap(7, 4); await sleep(120);
+  clickSel('[data-act="undo"]');
+  await sleep(2500);
+  log('AI 想的时候悔棋，棋谱：' + recordText() + ' | ' + statusText());
+  check(recordText().indexOf('炮8') < 0, 'AI 还在想时悔棋，AI 的旧回复没有落进局面');
+  check(statusText().indexOf('红方') >= 0, '悔棋之后还是红方走棋');
+
   /* 6. 存档 */
   tap(7, 1); await sleep(80);
   tap(7, 4); await sleep(200);

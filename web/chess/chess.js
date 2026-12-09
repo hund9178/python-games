@@ -29,6 +29,8 @@
     sound: true,
     result: null,         // {status, message}
     thinking: false,      // AI 是否正在算
+    slow: false,          // AI 算了很久还没回话（多半是网络慢）
+    slowTimer: null,      // 判断「想太久」的计时器
     aiAvoid: null,        // 悔棋后不想重复的那一手
     hintMove: null,       // 提示着法
     review: null,         // 棋谱回看到的步数，null 表示看当前局面
@@ -500,7 +502,7 @@
     var res = XQ.gameResult(st);
     if (res.status !== 'playing') {
       app.result = res;
-      app.thinking = false;
+      stopThinking();
       playSound('win');
       showResult(res);
       renderRecord();
@@ -537,7 +539,7 @@
     app.targets = [];
     app.hintMove = null;
     app.result = null;
-    app.thinking = false;
+    stopThinking();
     app.review = null;
     app.reviewState = null;
     renderRecord();
@@ -556,7 +558,7 @@
     app.moves = [];
     app.snapshots = [{ board: app.state.boardString(), turn: app.state.turn }];
     app.result = null;
-    app.thinking = false;
+    stopThinking();
     app.aiAvoid = null;
     app.hintMove = null;
     app.review = null;
@@ -605,6 +607,9 @@
 
   function onWorkerMessage(ev) {
     var msg = ev.data || {};
+    clearTimeout(app.slowTimer);
+    app.slowTimer = null;
+    app.slow = false;
     var req = app.pending[msg.id];
     delete app.pending[msg.id];
     if (!req) return;
@@ -615,6 +620,7 @@
       return;
     }
     app.thinking = false;
+    app.slow = false;
     updateStatus();
     if (!msg.move) return;
     applyMove(msg.move, true);
@@ -633,6 +639,19 @@
     app.aiAvoid = null;
     initWorker();
     requestAI('best', depth, limit, forbid);
+    /* 手机上网慢的时候，AI 的脚本还在下载，等一会儿还没回话就告诉用户 */
+    clearTimeout(app.slowTimer);
+    app.slowTimer = setTimeout(function () {
+      if (app.thinking) { app.slow = true; updateStatus(); }
+    }, 4000);
+  }
+
+  /* AI 停下来的时候，把「还在想」的提示收掉 */
+  function stopThinking() {
+    app.thinking = false;
+    app.slow = false;
+    clearTimeout(app.slowTimer);
+    app.slowTimer = null;
   }
 
   /* ---------------- 提示 ---------------- */
@@ -668,7 +687,8 @@
     if (app.result) {
       html = '<span>' + app.result.message + '</span>';
     } else if (app.thinking) {
-      html = '<span class="turn-black">黑方思考中…</span>';
+      html = '<span class="turn-black">黑方思考中…' +
+             (app.slow ? '（网络有点慢，请稍等）' : '') + '</span>';
     } else {
       var cls = turn === RED ? 'turn-red' : 'turn-black';
       html = '<span class="' + cls + '">' + (turn === RED ? '红方' : '黑方') + '走棋</span>';
@@ -867,7 +887,7 @@
     app.lastMove = null;
     app.hintMove = null;
     app.result = null;
-    app.thinking = false;
+    stopThinking();
     app.review = null;
     app.reviewState = null;
     app.mode = item.mode || 'ai';
@@ -926,7 +946,7 @@
       case 'mode':
         app.mode = app.mode === 'ai' ? 'pvp' : 'ai';
         app.epoch++;                /* 换了对战方式，AI 旧的回信作废 */
-        app.thinking = false;
+        stopThinking();
         updateStatus();
         showToast('对战：' + modeLabel());
         break;

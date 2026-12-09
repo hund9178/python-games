@@ -8,6 +8,7 @@
   'use strict';
 
   var STEP = 1 / 60;          /* 每步 1/60 秒 */
+  var BASE_W = 800;           /* 电脑版画面宽度，用来换算比例 */
   var BASE_H = 600;           /* 电脑版画面高度，用来换算比例 */
   var MAX_ARROWS = 40;        /* 屏幕上最多留这么多支箭 */
 
@@ -64,9 +65,10 @@
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     W = w; H = h;
-    S = H / BASE_H;
+    /* 箭的快慢按屏幕宽度换算，手机上才不会一闪而过 */
+    S = Math.min(w / BASE_W, h / BASE_H);
     if (S <= 0) S = 1;
-    archer.x = Math.max(46 * S, W * 0.18);
+    archer.x = Math.max(40, W * 0.16);
     archer.y = H * 0.55;
     draw();
   }
@@ -146,15 +148,15 @@
     }
 
     /* 射手 */
-    var size = 30 * S;
+    var size = Math.max(22, 30 * S);
     ctx.fillStyle = '#4682b4';
     ctx.fillRect(archer.x - size / 2, archer.y - size / 2, size, size);
     ctx.strokeStyle = '#111';
-    ctx.lineWidth = 3 * S;
+    ctx.lineWidth = Math.max(2, 3 * S);
     ctx.beginPath();
     ctx.moveTo(archer.x, archer.y);
-    ctx.lineTo(archer.x + Math.cos(archer.angle) * 40 * S,
-               archer.y + Math.sin(archer.angle) * 40 * S);
+    ctx.lineTo(archer.x + Math.cos(archer.angle) * Math.max(30, 40 * S),
+               archer.y + Math.sin(archer.angle) * Math.max(30, 40 * S));
     ctx.stroke();
 
     /* 箭 */
@@ -189,18 +191,18 @@
       ctx.restore();
     }
 
-    var length = 20 * S;
+    var length = Math.max(15, 20 * S);
     var tailX = a.x - length * Math.cos(angle);
     var tailY = a.y - length * Math.sin(angle);
 
     ctx.strokeStyle = '#8b4513';
-    ctx.lineWidth = 3 * S;
+    ctx.lineWidth = Math.max(2, 3 * S);
     ctx.beginPath();
     ctx.moveTo(tailX, tailY);
     ctx.lineTo(a.x, a.y);
     ctx.stroke();
 
-    var headLen = 9 * S;
+    var headLen = Math.max(7, 9 * S);
     ctx.fillStyle = '#c83232';
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);

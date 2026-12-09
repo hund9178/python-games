@@ -520,6 +520,7 @@
 
   function undo() {
     if (app.result || !app.moves.length) return;
+    app.epoch++;                    /* AI 还在想的话，旧回信作废，免得下到退回去的局面上 */
     var n = 1;
     if (app.mode === 'ai' && app.state.turn === app.humanColor && app.moves.length >= 2) {
       n = 2;
@@ -924,6 +925,7 @@
         break;
       case 'mode':
         app.mode = app.mode === 'ai' ? 'pvp' : 'ai';
+        app.epoch++;                /* 换了对战方式，AI 旧的回信作废 */
         app.thinking = false;
         updateStatus();
         showToast('对战：' + modeLabel());

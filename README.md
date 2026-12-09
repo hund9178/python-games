@@ -22,6 +22,8 @@
 五个游戏都有手机网页版，放在 `web/` 目录里。用手机浏览器打开就能玩，
 不用装软件、不用打包，操作全部改成手指点击和滑动。存档存在手机浏览器本地。
 
+线上地址：<https://hund9178.github.io/python-games/>
+
 [详细说明](docs/web.md)
 
 ## 运行
@@ -93,6 +95,7 @@ Python/
 ├── tools/build_font.py   重新生成字体子集的脚本
 ├── tools/build_icon.py   重新生成 exe 图标（xiangqi.ico）的脚本
 ├── tools/gen_engine_cases.py  生成象棋引擎对拍数据（web/tests/cases.js）
+├── tools/publish_web.py     把 web/ 同步到 gh-pages 分支，发布到 GitHub Pages
 ├── test_xiangqi_rules.py 象棋规则引擎测试（72 项）
 ├── test_xiangqi_ui.py    象棋界面交互测试（132 项）
 ├── test_uifont.py        中文字体测试（模拟缺字体电脑）

@@ -5,9 +5,10 @@
 
 ## 怎么玩
 
-- 手机浏览器打开 `web/index.html`，首页列着五个游戏，点进去就能玩。
-- 也可以把它放到 GitHub Pages 上，手机访问网址就行。
-- 存档、记录都存在手机浏览器本地（localStorage），换浏览器或者清除浏览器数据会丢。
+线上地址：**https://hund9178.github.io/python-games/**
+
+手机浏览器打开就能玩，不用装软件、不用打包。
+存档、记录都存在手机浏览器本地（localStorage），换浏览器或者清除浏览器数据会丢。
 
 ## 目录
 
@@ -84,5 +85,16 @@ python -m http.server 8000
 
 ## 放到 GitHub Pages
 
-仓库里配好 Pages 之后，Settings → Pages → Source 选 `main` 分支的 `/web` 目录，
-手机访问 `https://hund9178.github.io/python-games/web/` 就能玩。
+网站发布在 `gh-pages` 分支上，这个分支的根目录就是网站根目录。
+
+改完 `web/` 里的东西，用脚本同步过去：
+
+```bash
+python tools/publish_web.py           # 先看看有什么要发布
+python tools/publish_web.py --push    # 真的推上去
+```
+
+脚本会在独立的工作区里操作，不会影响正在用的 `main` 分支。
+推上去后 GitHub Pages 会在一两分钟内更新。
+
+发布后的地址是 <https://hund9178.github.io/python-games/>。

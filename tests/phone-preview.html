@@ -10,14 +10,34 @@
   .phone { width: 390px; height: 780px; border: 10px solid #111; border-radius: 30px; overflow: hidden; box-shadow: 0 8px 30px rgba(0,0,0,.5); background: #fff; }
   .phone iframe { width: 390px; height: 780px; border: 0; display: block; }
   .cap { text-align: center; padding: 6px 0; }
+  .pick { padding: 10px 16px 0; }
+  .pick a { color: #ffd; margin-right: 14px; }
 </style>
 </head>
 <body>
+<div class="pick">
+  <a href="#" data-p="../index.html">首页</a>
+  <a href="#" data-p="../chess/index.html">中国象棋</a>
+  <a href="#" data-p="../snake/index.html">贪吃蛇</a>
+  <a href="#" data-p="../ball/index.html">弹球</a>
+  <a href="#" data-p="../arrow/index.html">射箭</a>
+  <a href="#" data-p="../guess/index.html">猜数字</a>
+</div>
 <div class="wrap">
   <div>
     <div class="cap">390 × 780（iPhone 尺寸）</div>
-    <div class="phone"><iframe id="f" src="../chess/index.html"></iframe></div>
+    <div class="phone"><iframe id="f" src="../index.html"></iframe></div>
   </div>
 </div>
+<script>
+var frame = document.getElementById('f');
+var links = document.querySelectorAll('.pick a');
+for (var i = 0; i < links.length; i++) {
+  links[i].addEventListener('click', function (ev) {
+    ev.preventDefault();
+    frame.src = ev.target.getAttribute('data-p');
+  });
+}
+</script>
 </body>
 </html>
